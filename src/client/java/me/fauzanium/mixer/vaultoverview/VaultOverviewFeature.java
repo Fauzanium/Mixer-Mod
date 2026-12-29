@@ -3,6 +3,7 @@ package me.fauzanium.mixer.vaultoverview;
 import me.fauzanium.mixer.Mixer;
 import me.fauzanium.mixer.config.ModConfig;
 import me.fauzanium.mixer.core.Feature;
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
@@ -57,7 +58,7 @@ public final class VaultOverviewFeature implements Feature {
             Map.entry("BloodOrb", 30),
             Map.entry("Silhouette", 40),
             Map.entry("CEO", 50),
-            Map.entry("CustomRank", 50),
+            Map.entry("CustomRank", 50)
     );
     private static final VaultOverviewFeature INSTANCE = new VaultOverviewFeature();
 
@@ -101,26 +102,7 @@ public final class VaultOverviewFeature implements Feature {
             if (sendingInternalCommand || !isEnabled()) {
                 return true;
             }
-            Matcher matcher = PV_COMMAND_PATTERN.matcher(command.trim());
-            if (!matcher.matches()) {
-                return true;
-            }
-            String numStr = matcher.group(1);
-            if (numStr == null) {
-                pendingOpenOverview = true;
-                pendingOpenPage = null;
-                return false;
-            }
-            try {
-                int pageNum = Integer.parseInt(numStr);
-                if (pageNum >= 1 && pageNum <= getAvailablePageCount()) {
-                    pendingOpenOverview = true;
-                    pendingOpenPage = pageNum;
-                    return false;
-                }
-            } catch (NumberFormatException ignored) {
-            }
-            return true;
+            return !tryInterceptPvCommand(command);
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -216,6 +198,32 @@ public final class VaultOverviewFeature implements Feature {
     private void saveConfig() {
         config.sanitize();
         ModConfig.setSection(ID, config);
+    }
+
+    public boolean tryInterceptPvCommand(String command) {
+        if (!isEnabled() || command == null) {
+            return false;
+        }
+        Matcher matcher = PV_COMMAND_PATTERN.matcher(command.trim());
+        if (!matcher.matches()) {
+            return false;
+        }
+        String numStr = matcher.group(1);
+        if (numStr == null) {
+            pendingOpenOverview = true;
+            pendingOpenPage = null;
+            return true;
+        }
+        try {
+            int pageNum = Integer.parseInt(numStr);
+            if (pageNum >= 1 && pageNum <= getAvailablePageCount()) {
+                pendingOpenOverview = true;
+                pendingOpenPage = pageNum;
+                return true;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        return false;
     }
 
     public void openOverview(Minecraft client, Integer targetPage) {
@@ -360,8 +368,10 @@ public final class VaultOverviewFeature implements Feature {
         state.pending = new PendingRequest(pageNumber, now);
         pendingContainerId = -1;
 
-        if (closedLive) {
-            pendingDelayTicks = 4;
+        int guardDelayTicks = ServerJoinCommandGuard.getRemainingJoinOrLoginDelayTicks();
+        int totalDelayTicks = Math.max(closedLive ? 4 : 0, guardDelayTicks);
+        if (totalDelayTicks > 0) {
+            pendingDelayTicks = totalDelayTicks;
         } else {
             state.lastCommandSentAtMillis = now;
             sendPvCommand(client.getConnection(), pageNumber);

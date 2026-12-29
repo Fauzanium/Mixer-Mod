@@ -119,6 +119,7 @@ public final class AntiAfkMacroGuard {
         this.lastNonJumpActivityMs = now;
         this.lastRichGameplayActivityMs = now;
         this.warningShownForCurrentIdle = false;
+        this.movementHistory.clear();
         if (this.jumpTimestamps.size() > 2) {
             this.jumpTimestamps.clear();
         }
@@ -193,6 +194,7 @@ public final class AntiAfkMacroGuard {
             this.warningShownForCurrentIdle = false;
         }
         if (jumpDown && !this.wasJumpDown) {
+            this.movementHistory.clear();
             this.recordJumpAndCheckMacro(client, now);
         }
         this.wasJumpDown = jumpDown;
@@ -290,8 +292,13 @@ public final class AntiAfkMacroGuard {
         boolean s = options.keyDown.isDown();
         boolean a = options.keyLeft.isDown();
         boolean d = options.keyRight.isDown();
+        if ((w || s) && (a || d)) {
+            // Diagonal multi-axis combat movement (W+A, W+D, S+A, S+D)
+            return 100;
+        }
         int count = (w ? 1 : 0) + (s ? 1 : 0) + (a ? 1 : 0) + (d ? 1 : 0);
         if (count != 1) {
+            // Simultaneous opposite keys (A+D or W+S overlap during fast strafing) -> 99, no keys -> 0
             return count > 1 ? 99 : 0;
         }
         if (w) return 1;
@@ -301,12 +308,22 @@ public final class AntiAfkMacroGuard {
     }
 
     private void trackMovementAndCheckMacro(Minecraft client, LocalPlayer player, int moveDir, long now) {
+        if (moveDir == 100) {
+            // Diagonal movement breaks pure single-axis back-and-forth macro streaks
+            this.movementHistory.clear();
+            this.activeMoveDir = 100;
+            this.activeMoveStartMs = now;
+            this.cameraRotAccumDuringMove = 0.0;
+            return;
+        }
         if (moveDir != this.activeMoveDir) {
-            if (this.activeMoveDir != 0 && this.activeMoveDir != 99) {
+            if (this.activeMoveDir == 0 && (now - this.activeMoveStartMs) > 6000L) {
+                this.movementHistory.clear();
+            } else if (this.activeMoveDir != 0 && this.activeMoveDir != 99 && this.activeMoveDir != 100) {
                 long holdMs = now - this.activeMoveStartMs;
-                if (holdMs >= 60L && holdMs <= 8000L) {
+                if (holdMs >= 50L && holdMs <= 10000L) {
                     this.movementHistory.add(new MovementPress(this.activeMoveDir, this.activeMoveStartMs, holdMs, this.activeMoveStartX, this.activeMoveStartZ, player.getX(), player.getZ(), this.cameraRotAccumDuringMove));
-                    while (this.movementHistory.size() > 16) {
+                    while (this.movementHistory.size() > 40) {
                         this.movementHistory.removeFirst();
                     }
                     this.evaluateBackAndForthMovementMacro(client, now);
@@ -321,11 +338,20 @@ public final class AntiAfkMacroGuard {
     }
 
     private void evaluateBackAndForthMovementMacro(Minecraft client, long now) {
-        int size = this.movementHistory.size();
-        if (size < 8 || !this.isContinuouslyHittingMobs(now, 60000L, 5)) {
+        // Never flag active combat strafing (fast A/D spam); only trigger on prolonged unattended (>2 min) oscillation
+        if (now - this.lastRichGameplayActivityMs < 120_000L) {
             return;
         }
-        List<MovementPress> window = this.movementHistory.subList(size - 8, size);
+        int requiredPresses = 24;
+        int size = this.movementHistory.size();
+        if (size < requiredPresses || !this.isContinuouslyHittingMobs(now, 120_000L, 12)) {
+            return;
+        }
+        List<MovementPress> window = this.movementHistory.subList(size - requiredPresses, size);
+        long windowElapsedMs = (window.getLast().startMs() + window.getLast().durationMs()) - window.getFirst().startMs();
+        if (windowElapsedMs < 90_000L) {
+            return;
+        }
         for (int i = 1; i < window.size(); ++i) {
             if (window.get(i).dirCode() != -window.get(i - 1).dirCode()) {
                 return;
@@ -357,21 +383,12 @@ public final class AntiAfkMacroGuard {
             varHold += diff * diff;
         }
         double stdDevHold = Math.sqrt(varHold / (double) window.size());
-        boolean zeroCameraLookMacro = totalCamRot < 3.5;
-        boolean roboticHoldTiming = stdDevHold <= Math.max(45.0, meanHold * 0.08);
-        boolean prolongedOscillation = size >= 12 && this.isAlternatingSublist(this.movementHistory.subList(size - 12, size)) && totalCamRot < 12.0;
-        if (zeroCameraLookMacro || roboticHoldTiming || prolongedOscillation) {
-            this.triggerTimeoutDisconnect(client, "Detected repeated back-and-forth movement macro while Auto-Attack hits mobs.");
+        // Exclude fast taps (< 500ms) from tick-quantized stdDev checks (50ms client ticks quantize short human taps)
+        boolean handsOffMouseMacro = totalCamRot < 3.0;
+        boolean roboticLongHoldTiming = meanHold >= 500.0 && totalCamRot < 8.0 && stdDevHold <= Math.max(25.0, meanHold * 0.035);
+        if (handsOffMouseMacro || roboticLongHoldTiming) {
+            this.triggerTimeoutDisconnect(client, "Detected repeated unattended back-and-forth movement macro while Auto-Attack hits mobs.");
         }
-    }
-
-    private boolean isAlternatingSublist(List<MovementPress> list) {
-        for (int i = 1; i < list.size(); ++i) {
-            if (list.get(i).dirCode() != -list.get(i - 1).dirCode()) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private void analyzeCursorForRoboticAim(Minecraft client, LocalPlayer player, Entity currentAimedMob, float curYaw, float curPitch, float dYaw, float dPitch, float angularSpeed, double distFromAnchor, long now) {
