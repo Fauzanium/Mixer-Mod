@@ -1,5 +1,5 @@
 # Mixer: Mix "Enhanced" RPG
-![GitHub Downloads (specific asset, all releases)](https://img.shields.io/github/downloads/Fauzanium/Mixer-mod/Downloads?displayAssetName=false)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Fauzanium/Mixer-Mod/total)
 
 Unofficial Mod untuk QoL MIX RPG Silhouette Project Craft Indonesia
 
