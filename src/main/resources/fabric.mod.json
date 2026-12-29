@@ -5,13 +5,17 @@
 	"name": "Mixer",
 	"description": "MIX \"Enhanced\" RPG",
 	"authors": [
-		"Fauzanium"
+		"Shaquil",
+		"Fear0000",
+		"Landersaki",
+		"AlCaMiC",
+		"Wittia"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/Fauzanium/Mixer-Mod",
+		"sources": "https://github.com/Fauzanium/Mixer-Mod"
 	},
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"icon": "assets/mixer/icon.png",
 	"environment": "*",
 	"entrypoints": {
