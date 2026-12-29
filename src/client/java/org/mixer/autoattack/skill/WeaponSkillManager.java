@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.phys.AABB;
 import org.mixer.autoattack.config.AutoAttackConfig;
 
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ public final class WeaponSkillManager {
     private static final Pattern DURATION_PATTERN = Pattern.compile("(?i)^.*?\\bduration\\s*[:=]\\s*([0-9]+(?:[.,][0-9]+)?).*$");
     private static final Pattern WEAPON_RANGE_PATTERN = Pattern.compile("(?i)^.*?\\brange\\s*[:=]\\s*([0-9]+(?:[.,][0-9]+)?).*$");
     private static final Pattern DEBUFF_KEYWORD_PATTERN = Pattern.compile("(?i)\\b(weaken|weak|curse|cursed|poison|slow|bleed|burn|wither|stun|blind|vulnerable|hex|debuff|decay|corrupt|silence|fear|freeze)\\b");
+    private static final Pattern LEAP_SKILL_PATTERN = Pattern.compile("(?i)\\bleap\\b");
 
     private final Map<String, CooldownState> cooldownStates = new LinkedHashMap<>();
     private final Map<Integer, List<ParsedSkill>> parseCache = new HashMap<>();
@@ -54,8 +56,8 @@ public final class WeaponSkillManager {
         }
         boolean shiftDown = player.isShiftKeyDown();
         if (shiftDown && !this.wasShiftDown && client.gameMode != null && !player.isSpectator()) {
-            this.tryTriggerHandSkills(player.getMainHandItem(), HandSlot.MAIN_HAND, TriggerType.SNEAK);
-            this.tryTriggerHandSkills(player.getOffhandItem(), HandSlot.OFF_HAND, TriggerType.SNEAK);
+            this.tryTriggerHandSkills(player, player.getMainHandItem(), HandSlot.MAIN_HAND, TriggerType.SNEAK);
+            this.tryTriggerHandSkills(player, player.getOffhandItem(), HandSlot.OFF_HAND, TriggerType.SNEAK);
         }
         this.wasShiftDown = shiftDown;
         long now = System.currentTimeMillis();
@@ -83,20 +85,20 @@ public final class WeaponSkillManager {
             return;
         }
         boolean sneaking = player.isShiftKeyDown();
-        this.triggerRightClickForHand(player.getMainHandItem(), HandSlot.MAIN_HAND, sneaking);
-        this.triggerRightClickForHand(player.getOffhandItem(), HandSlot.OFF_HAND, sneaking);
+        this.triggerRightClickForHand(player, player.getMainHandItem(), HandSlot.MAIN_HAND, sneaking);
+        this.triggerRightClickForHand(player, player.getOffhandItem(), HandSlot.OFF_HAND, sneaking);
     }
 
-    private void triggerRightClickForHand(ItemStack stack, HandSlot hand, boolean sneaking) {
+    private void triggerRightClickForHand(LocalPlayer player, ItemStack stack, HandSlot hand, boolean sneaking) {
         List<ParsedSkill> skills = this.getSkills(stack);
         if (skills.isEmpty()) {
             return;
         }
         boolean hasShiftVariant = skills.stream().anyMatch(s -> s.trigger() == TriggerType.SHIFT_RIGHT_CLICK);
         if (sneaking && hasShiftVariant) {
-            this.activateMatchingSkills(stack, skills, hand, TriggerType.SHIFT_RIGHT_CLICK);
+            this.activateMatchingSkills(player, stack, skills, hand, TriggerType.SHIFT_RIGHT_CLICK);
         } else {
-            this.activateMatchingSkills(stack, skills, hand, TriggerType.RIGHT_CLICK);
+            this.activateMatchingSkills(player, stack, skills, hand, TriggerType.RIGHT_CLICK);
         }
     }
 
@@ -105,20 +107,20 @@ public final class WeaponSkillManager {
             return;
         }
         boolean sneaking = player.isShiftKeyDown();
-        this.triggerLeftClickSwingForHand(player.getMainHandItem(), HandSlot.MAIN_HAND, sneaking);
-        this.triggerLeftClickSwingForHand(player.getOffhandItem(), HandSlot.OFF_HAND, sneaking);
+        this.triggerLeftClickSwingForHand(player, player.getMainHandItem(), HandSlot.MAIN_HAND, sneaking);
+        this.triggerLeftClickSwingForHand(player, player.getOffhandItem(), HandSlot.OFF_HAND, sneaking);
     }
 
-    private void triggerLeftClickSwingForHand(ItemStack stack, HandSlot hand, boolean sneaking) {
+    private void triggerLeftClickSwingForHand(LocalPlayer player, ItemStack stack, HandSlot hand, boolean sneaking) {
         List<ParsedSkill> skills = this.getSkills(stack);
         if (skills.isEmpty()) {
             return;
         }
         boolean hasShiftVariant = skills.stream().anyMatch(s -> s.trigger() == TriggerType.SHIFT_LEFT_CLICK);
         if (sneaking && hasShiftVariant) {
-            this.activateMatchingSkills(stack, skills, hand, TriggerType.SHIFT_LEFT_CLICK);
+            this.activateMatchingSkills(player, stack, skills, hand, TriggerType.SHIFT_LEFT_CLICK);
         } else {
-            this.activateMatchingSkills(stack, skills, hand, TriggerType.LEFT_CLICK);
+            this.activateMatchingSkills(player, stack, skills, hand, TriggerType.LEFT_CLICK);
         }
     }
 
@@ -126,8 +128,8 @@ public final class WeaponSkillManager {
         if (player == null || !player.isAlive() || player.isSpectator()) {
             return;
         }
-        this.tryTriggerHandSkills(player.getMainHandItem(), HandSlot.MAIN_HAND, TriggerType.ATTACK);
-        this.tryTriggerHandSkills(player.getOffhandItem(), HandSlot.OFF_HAND, TriggerType.ATTACK);
+        this.tryTriggerHandSkills(player, player.getMainHandItem(), HandSlot.MAIN_HAND, TriggerType.ATTACK);
+        this.tryTriggerHandSkills(player, player.getOffhandItem(), HandSlot.OFF_HAND, TriggerType.ATTACK);
     }
 
     public boolean hasAnyAttackSkillEquipped(LocalPlayer player) {
@@ -146,17 +148,20 @@ public final class WeaponSkillManager {
         return false;
     }
 
-    private void tryTriggerHandSkills(ItemStack stack, HandSlot hand, TriggerType trigger) {
+    private void tryTriggerHandSkills(LocalPlayer player, ItemStack stack, HandSlot hand, TriggerType trigger) {
         List<ParsedSkill> skills = this.getSkills(stack);
         if (!skills.isEmpty()) {
-            this.activateMatchingSkills(stack, skills, hand, trigger);
+            this.activateMatchingSkills(player, stack, skills, hand, trigger);
         }
     }
 
-    private void activateMatchingSkills(ItemStack stack, List<ParsedSkill> skills, HandSlot hand, TriggerType trigger) {
+    private void activateMatchingSkills(LocalPlayer player, ItemStack stack, List<ParsedSkill> skills, HandSlot hand, TriggerType trigger) {
         long now = System.currentTimeMillis();
         for (ParsedSkill skill : skills) {
             if (skill.trigger() != trigger || skill.cooldownSeconds() <= 0.0) {
+                continue;
+            }
+            if (!canActivateSkill(player, skill)) {
                 continue;
             }
             String stateKey = hand.name() + "|" + skill.key();
@@ -177,6 +182,32 @@ public final class WeaponSkillManager {
             state.readyHighlightUntilMs = 0L;
             this.cooldownStates.put(stateKey, state);
         }
+    }
+
+    private static boolean canActivateSkill(LocalPlayer player, ParsedSkill skill) {
+        if (requiresGroundSupport(skill)) {
+            return isPlayerGroundedOnBlock(player);
+        }
+        return true;
+    }
+
+    private static boolean requiresGroundSupport(ParsedSkill skill) {
+        if (skill.trigger() != TriggerType.RIGHT_CLICK && skill.trigger() != TriggerType.SHIFT_RIGHT_CLICK) {
+            return false;
+        }
+        return LEAP_SKILL_PATTERN.matcher(skill.skillName()).find();
+    }
+
+    private static boolean isPlayerGroundedOnBlock(LocalPlayer player) {
+        if (player == null || player.level() == null) {
+            return false;
+        }
+        if (!player.onGround() || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()) {
+            return false;
+        }
+        AABB box = player.getBoundingBox();
+        AABB supportProbe = new AABB(box.minX, box.minY - 0.0625, box.minZ, box.maxX, box.minY, box.maxZ);
+        return !player.level().noBlockCollision(player, supportProbe);
     }
 
     public List<HudSkillEntry> collectRightHudEntries(LocalPlayer player) {

@@ -449,6 +449,9 @@ public final class AutoAttackFeature implements Feature {
         if (INSTANCE.skillManager == null || client.player == null || client.gui.screen() != null) {
             return;
         }
+        if (client.gameMode == null || client.gameMode.isDestroying() || client.player.isHandsBusy()) {
+            return;
+        }
         INSTANCE.skillManager.onRightClick(client.player);
         if (client.level != null && INSTANCE.skillManager.hasAnyAttackSkillEquipped(client.player)) {
             INSTANCE.registerAimRayCandidates(client, client.player, 32.0, 0.8, 1500L);
@@ -650,7 +653,7 @@ public final class AutoAttackFeature implements Feature {
 
         Entity aimedMobForGuard = null;
         this.pollPendingHitCandidates(client, client.player);
-        if (this.config.enabled) {
+        if (this.config.enabled && this.antiAfkMacroGuard.isInDungeonWorld(client)) {
             EntityHitResult previewHit = this.findTargetInFrontOfCursor(client, client.player, this.config.maxRange);
             if (previewHit != null) {
                 aimedMobForGuard = previewHit.getEntity();
