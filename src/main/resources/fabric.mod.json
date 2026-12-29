@@ -1,0 +1,49 @@
+{
+	"schemaVersion": 1,
+	"id": "mixer",
+	"version": "${version}",
+	"name": "Mixer",
+	"description": "MIX \"Enhanced\" RPG",
+	"authors": [
+		"Fauzanium"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/mixer/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"me.fauzanium.mixer.Mixer"
+		],
+		"client": [
+			"me.fauzanium.mixer.client.MixerClient"
+		],
+		"modmenu": [
+			"me.fauzanium.mixer.config.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"mixer.mixins.json",
+		{
+			"config": "mixer.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "mixer.autoattack.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*",
+		"cloth-config": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}
