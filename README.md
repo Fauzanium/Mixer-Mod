@@ -1,4 +1,5 @@
 # Mixer: Mix "Enhanced" RPG
+![GitHub all releases](https://shields.io)\
 Unofficial Mod untuk QoL MIX RPG Silhouette Project Craft Indonesia
 
 Versi: 26.3 Stable\
