@@ -85,8 +85,10 @@ public final class VaultOverviewScreen extends Screen {
         VaultOverviewFeature feature = VaultOverviewFeature.getInstance();
         OverviewState state = feature.getState();
         VaultOverviewConfig config = feature.getConfig();
+        int availablePages = feature.getAvailablePageCount();
+        state.visiblePageCount = Math.min(state.visiblePageCount, availablePages);
         int totalPages = state.visiblePageCount;
-        boolean showMoreVisible = totalPages < config.maxPageCount;
+        boolean showMoreVisible = totalPages < availablePages;
         int cols = computeColumns();
         int totalRows = (totalPages + cols - 1) / cols;
 
@@ -420,7 +422,7 @@ public final class VaultOverviewScreen extends Screen {
             return super.mouseClicked(event, doubleClick);
         }
 
-        int totalPages = state.visiblePageCount;
+        int totalPages = Math.min(state.visiblePageCount, feature.getAvailablePageCount());
         int cols = computeColumns();
         int totalRows = (totalPages + cols - 1) / cols;
         int gridWidth = cols * BOX_WIDTH + (cols - 1) * BOX_GAP;
@@ -429,7 +431,7 @@ public final class VaultOverviewScreen extends Screen {
         int viewportHeight = Math.max(1, viewportBottom - viewportTop);
 
         int contentHeight = Math.max(0, totalRows * rowStride - BOX_GAP);
-        if (totalPages < feature.getConfig().maxPageCount) {
+        if (totalPages < feature.getAvailablePageCount()) {
             contentHeight += BOX_GAP + SHOW_MORE_HEIGHT;
         }
         double maxScroll = Math.max(0, contentHeight - viewportHeight);
@@ -483,13 +485,13 @@ public final class VaultOverviewScreen extends Screen {
             }
         }
 
-        if (left && totalPages < feature.getConfig().maxPageCount) {
+        if (left && totalPages < feature.getAvailablePageCount()) {
             int btnY = viewportTop + totalRows * rowStride - (int) Math.round(state.scrollOffset);
             int btnX = (this.width - SHOW_MORE_WIDTH) / 2;
             if (mouseX >= btnX && mouseX < btnX + SHOW_MORE_WIDTH
                     && mouseY >= btnY && mouseY < btnY + SHOW_MORE_HEIGHT) {
                 VaultOverviewConfig cfg = feature.getConfig();
-                state.visiblePageCount = Math.min(state.visiblePageCount + cfg.showMoreStep, cfg.maxPageCount);
+                state.visiblePageCount = Math.min(state.visiblePageCount + cfg.showMoreStep, feature.getAvailablePageCount());
                 return true;
             }
         }
@@ -547,13 +549,14 @@ public final class VaultOverviewScreen extends Screen {
         if (draggingScrollbar && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             VaultOverviewFeature feature = VaultOverviewFeature.getInstance();
             OverviewState state = feature.getState();
+            int visiblePageCount = Math.min(state.visiblePageCount, feature.getAvailablePageCount());
             int cols = computeColumns();
-            int totalRows = (state.visiblePageCount + cols - 1) / cols;
+            int totalRows = (visiblePageCount + cols - 1) / cols;
             int rowStride = BOX_HEIGHT + BOX_GAP;
             int viewportTop = TOP_MARGIN;
             int viewportHeight = Math.max(1, (this.height - BOTTOM_MARGIN) - TOP_MARGIN);
             int contentHeight = Math.max(0, totalRows * rowStride - BOX_GAP);
-            if (state.visiblePageCount < feature.getConfig().maxPageCount) {
+            if (visiblePageCount < feature.getAvailablePageCount()) {
                 contentHeight += BOX_GAP + SHOW_MORE_HEIGHT;
             }
             double maxScroll = Math.max(0, contentHeight - viewportHeight);
@@ -578,12 +581,13 @@ public final class VaultOverviewScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         VaultOverviewFeature feature = VaultOverviewFeature.getInstance();
         OverviewState state = feature.getState();
+        int visiblePageCount = Math.min(state.visiblePageCount, feature.getAvailablePageCount());
         int cols = computeColumns();
-        int totalRows = (state.visiblePageCount + cols - 1) / cols;
+        int totalRows = (visiblePageCount + cols - 1) / cols;
         int rowStride = BOX_HEIGHT + BOX_GAP;
         int viewportHeight = Math.max(1, (this.height - BOTTOM_MARGIN) - TOP_MARGIN);
         int contentHeight = Math.max(0, totalRows * rowStride - BOX_GAP);
-        if (state.visiblePageCount < feature.getConfig().maxPageCount) {
+        if (visiblePageCount < feature.getAvailablePageCount()) {
             contentHeight += BOX_GAP + SHOW_MORE_HEIGHT;
         }
         double maxScroll = Math.max(0, contentHeight - viewportHeight);

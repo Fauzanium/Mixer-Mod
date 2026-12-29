@@ -25,6 +25,8 @@ import net.minecraft.world.item.ItemStack;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -39,6 +41,24 @@ public final class VaultOverviewFeature implements Feature {
     private static final Pattern PV_COMMAND_PATTERN = Pattern.compile("^pv(?:\\s+(\\d+))?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPC_PV_ECHO_PATTERN = Pattern.compile("^\\[SPC Vaults\\]:\\s*/pv\\s+\\d+.*$");
     private static final String SPC_NO_PERMISSION = "[SPC Vaults]: You don't have permission for that!";
+    private static final Map<String, Integer> RANK_VAULT_LIMITS = Map.ofEntries(
+            Map.entry("Pemain", 1),
+            Map.entry("Adventurer", 1),
+            Map.entry("FFF", 2),
+            Map.entry("Master", 3),
+            Map.entry("Captain", 4),
+            Map.entry("Duelist", 5),
+            Map.entry("Admiral", 6),
+            Map.entry("Producer", 7),
+            Map.entry("NEET", 8),
+            Map.entry("NoLife", 9),
+            Map.entry("Tenshi", 10),
+            Map.entry("CEO", 50),
+            Map.entry("Custom", 50),
+            Map.entry("Bangsawan", 20),
+            Map.entry("BloodOrb", 30),
+            Map.entry("Silhoette", 40)
+    );
     private static final VaultOverviewFeature INSTANCE = new VaultOverviewFeature();
 
     private VaultOverviewConfig config;
@@ -93,7 +113,7 @@ public final class VaultOverviewFeature implements Feature {
             }
             try {
                 int pageNum = Integer.parseInt(numStr);
-                if (pageNum >= 1 && pageNum <= config.maxPageCount) {
+                if (pageNum >= 1 && pageNum <= getAvailablePageCount()) {
                     pendingOpenOverview = true;
                     pendingOpenPage = pageNum;
                     return false;
@@ -200,7 +220,9 @@ public final class VaultOverviewFeature implements Feature {
 
     public void openOverview(Minecraft client, Integer targetPage) {
         state.overviewOpen = true;
-        if (targetPage != null && targetPage > state.visiblePageCount && targetPage <= config.maxPageCount) {
+        int availablePages = getAvailablePageCount();
+        state.visiblePageCount = Math.min(state.visiblePageCount, availablePages);
+        if (targetPage != null && targetPage > state.visiblePageCount && targetPage <= availablePages) {
             state.visiblePageCount = targetPage;
         }
         VaultOverviewScreen screen = new VaultOverviewScreen(targetPage);
@@ -256,12 +278,57 @@ public final class VaultOverviewFeature implements Feature {
         return config;
     }
 
+    public int getAvailablePageCount() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) {
+            return 1;
+        }
+
+        String rank = findRank(client.player.getTeam() == null
+                ? ""
+                : client.player.getTeam().getPlayerPrefix().getString());
+        if (client.getConnection() != null) {
+            var playerInfo = client.getConnection().getPlayerInfo(client.player.getUUID());
+            if (playerInfo != null && playerInfo.getTabListDisplayName() != null) {
+                String tabListRank = findRank(playerInfo.getTabListDisplayName().getString());
+                if (!tabListRank.isEmpty()) {
+                    rank = tabListRank;
+                }
+            }
+        }
+
+        int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, 1);
+        return Math.min(config.maxPageCount, rankLimit);
+    }
+
+    private String findRank(String formattedText) {
+        String rawText = ChatFormatting.stripFormatting(formattedText);
+        if (rawText == null) {
+            return "";
+        }
+        String normalizedText = rawText.toLowerCase(Locale.ROOT);
+        for (String rank : RANK_VAULT_LIMITS.keySet()) {
+            String normalizedRank = rank.toLowerCase(Locale.ROOT);
+            int index = normalizedText.indexOf(normalizedRank);
+            while (index >= 0) {
+                int end = index + normalizedRank.length();
+                if ((index == 0 || !Character.isLetterOrDigit(normalizedText.charAt(index - 1)))
+                        && (end == normalizedText.length() || !Character.isLetterOrDigit(normalizedText.charAt(end)))) {
+                    return rank;
+                }
+                index = normalizedText.indexOf(normalizedRank, index + 1);
+            }
+        }
+        return "";
+    }
+
     /**
      * Sends {@code /pv <pageNumber>} silently if no request is pending and cooldown has elapsed.
      */
     public boolean requestPage(int pageNumber) {
         Minecraft client = Minecraft.getInstance();
-        if (!isEnabled() || client.player == null || client.getConnection() == null) {
+        if (!isEnabled() || client.player == null || client.getConnection() == null
+                || pageNumber < 1 || pageNumber > getAvailablePageCount()) {
             return false;
         }
         if (state.pending != null) {
