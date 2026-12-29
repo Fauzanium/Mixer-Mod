@@ -30,11 +30,11 @@ jobs:
         with:
           fetch-depth: 0 # Needed to read git tags and commit history
 
-      - name: Setup Java 21
+      - name: Setup Java 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21 # Match your Fabric/Gradle Java version
+          java-version: 25 # Match your Fabric/Gradle Java version
 
       - name: Calculate next version
         id: version
