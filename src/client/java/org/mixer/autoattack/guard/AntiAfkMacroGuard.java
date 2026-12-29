@@ -25,14 +25,13 @@ import java.util.List;
 // === FEATURE: Auto-Attack (merged from auto-attack) ===
 
 /**
- * Anti-AFK and macro guard active in dungeon and spawn dimensions while Auto-Attack is enabled.
+ * Anti-AFK and macro guard active only in the {@code minecraft:dungeon} dimension while Auto-Attack is enabled.
  */
 public final class AntiAfkMacroGuard {
     private static final long AFK_TIMEOUT_MS = 240000L;
     private static final long AFK_WARNING_MS = 210000L;
     private static final long ACTIVE_COMBAT_RECENCY_MS = 25000L;
     private static final Identifier DUNGEON_DIMENSION_ID = Identifier.fromNamespaceAndPath("minecraft", "dungeon");
-    private static final Identifier SPAWN_TEST_DIMENSION_ID = Identifier.fromNamespaceAndPath("minecraft", "spawn");
 
     private final AutoAttackConfig config;
     private final Runnable onDisableAndSave;
@@ -75,7 +74,7 @@ public final class AntiAfkMacroGuard {
             return false;
         }
         Identifier currentDim = client.level.dimension().identifier();
-        return DUNGEON_DIMENSION_ID.equals(currentDim) || SPAWN_TEST_DIMENSION_ID.equals(currentDim);
+        return DUNGEON_DIMENSION_ID.equals(currentDim);
     }
 
     public void resetAll(long now) {
@@ -98,11 +97,14 @@ public final class AntiAfkMacroGuard {
     }
 
     public void onManualChatOrCommand() {
+        if (!this.isInDungeonWorld(Minecraft.getInstance())) {
+            return;
+        }
         this.markRichHumanActivity(System.currentTimeMillis());
     }
 
     public void recordAutoAttackMobStrike(Entity targetMob) {
-        if (!this.config.enabled) {
+        if (!this.config.enabled || !this.isInDungeonWorld(Minecraft.getInstance())) {
             return;
         }
         long now = System.currentTimeMillis();
