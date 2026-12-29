@@ -57,7 +57,7 @@ public final class VaultOverviewFeature implements Feature {
             Map.entry("BloodOrb", 30),
             Map.entry("Silhouette", 40),
             Map.entry("CEO", 50),
-            Map.entry("CustomRank", 50),
+            Map.entry("CustomRank", 50)
     );
     private static final VaultOverviewFeature INSTANCE = new VaultOverviewFeature();
 
@@ -298,7 +298,7 @@ public final class VaultOverviewFeature implements Feature {
         }
 
         int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, config.maxPageCount);
-        return Math.min(1, rankLimit);
+        return Math.min(config.maxPageCount, rankLimit);
     }
 
     private String findRank(String formattedText) {
