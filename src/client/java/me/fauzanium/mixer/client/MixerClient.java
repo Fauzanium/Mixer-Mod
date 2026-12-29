@@ -6,6 +6,9 @@ import me.fauzanium.mixer.compactchat.CompactChatFeature;
 import me.fauzanium.mixer.config.MixerConfigScreen;
 import me.fauzanium.mixer.config.ModConfig;
 import me.fauzanium.mixer.core.FeatureRegistry;
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
+import me.fauzanium.mixer.itemhighlight.ItemHighlightCommand;
+import me.fauzanium.mixer.itemhighlight.ItemHighlightFeature;
 import me.fauzanium.mixer.mutetext.MuteTextFeature;
 import me.fauzanium.mixer.vaultoverview.VaultOverviewFeature;
 import net.fabricmc.api.ClientModInitializer;
@@ -25,11 +28,13 @@ public class MixerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ModConfig.register();
+        ServerJoinCommandGuard.register();
         FeatureRegistry registry = FeatureRegistry.getInstance();
         registry.add(ChatFilterFeature.getInstance());
         registry.add(CompactChatFeature.getInstance());
         registry.add(MuteTextFeature.getInstance());
         registry.add(VaultOverviewFeature.getInstance());
+        registry.add(ItemHighlightFeature.getInstance());
         registry.add(AutoAttackFeature.getInstance());
         registry.registerAll();
 
@@ -47,7 +52,9 @@ public class MixerClient implements ClientModInitializer {
                                             return 1;
                                         })))
                         .then(AutoAttackCommand.build("autoattack"))
-                        .then(AutoAttackCommand.build("aa"))));
+                        .then(AutoAttackCommand.build("aa"))
+                        .then(ItemHighlightCommand.build("highlight"))
+                        .then(ItemHighlightCommand.build("hl"))));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (pendingOpenConfig) {

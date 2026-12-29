@@ -5,6 +5,7 @@ import me.fauzanium.mixer.Mixer;
 import me.fauzanium.mixer.config.MixerConfigScreen;
 import me.fauzanium.mixer.config.ModConfig;
 import me.fauzanium.mixer.core.Feature;
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
@@ -288,6 +289,42 @@ public final class AutoAttackFeature implements Feature {
                 .build());
 
         hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.hp_scale"),
+                        this.config.hpBarScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.hpBarScalePercent = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.buff_scale"),
+                        this.config.buffHudScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.buffHudScalePercent = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.skill_scale"),
+                        this.config.skillHudScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.skillHudScalePercent = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
                         Component.translatable("mixer.config.auto_attack.hp_z_index"),
                         this.config.hpBarZIndex, -50, 50)
                 .setDefaultValue(1)
@@ -366,6 +403,16 @@ public final class AutoAttackFeature implements Feature {
                 .setMax(3600)
                 .setSaveConsumer(val -> {
                     this.config.autoFeedIntervalSeconds = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        feedSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.post_join_command_delay"),
+                        this.config.postJoinCommandDelaySeconds, 0, 30)
+                .setDefaultValue(5)
+                .setSaveConsumer(val -> {
+                    this.config.postJoinCommandDelaySeconds = val;
                     this.saveConfigSection();
                 })
                 .build());
@@ -647,6 +694,7 @@ public final class AutoAttackFeature implements Feature {
     private void onEndClientTick(Minecraft client) {
         if (client.player == null || client.getConnection() == null || client.level == null) {
             this.pendingHitCandidates.clear();
+            this.wasAutoFeedEnabled = false;
             this.antiAfkMacroGuard.tick(client, null);
             return;
         }
@@ -726,6 +774,9 @@ public final class AutoAttackFeature implements Feature {
         }
         LocalPlayer player = client.player;
         if (player == null || client.level == null || client.getConnection() == null || !player.isAlive()) {
+            return;
+        }
+        if (!ServerJoinCommandGuard.canSendAutomatedCommands(client)) {
             return;
         }
         long now = System.currentTimeMillis();

@@ -1,9 +1,11 @@
 package me.fauzanium.mixer.client.mixin;
 
 import me.fauzanium.mixer.chatfilter.ChatFilterFeature;
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import me.fauzanium.mixer.mutetext.MuteTextFeature;
 import me.fauzanium.mixer.vaultoverview.VaultOverviewFeature;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,6 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ClientPacketListener.class)
 public class ClientPacketListenerMixin {
+    @Inject(method = "handleLogin", at = @At("HEAD"))
+    private void mixer$onHandleLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
+        ServerJoinCommandGuard.onServerJoinOrTransfer();
+    }
+
     @Inject(
             method = "handleSystemChat",
             at = @At(
@@ -28,6 +35,7 @@ public class ClientPacketListenerMixin {
         if (packet.overlay()) {
             return;
         }
+        ServerJoinCommandGuard.onSystemChatMessage(packet.content());
         if (ChatFilterFeature.getInstance().handleSystemChat(packet.content())) {
             ci.cancel();
             return;
