@@ -281,7 +281,7 @@ public final class VaultOverviewFeature implements Feature {
     public int getAvailablePageCount() {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
-            return 1;
+            return config.maxPageCount;
         }
 
         String rank = findRank(client.player.getTeam() == null
@@ -297,7 +297,7 @@ public final class VaultOverviewFeature implements Feature {
             }
         }
 
-        int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, 1);
+        int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, config.maxPageCount);
         return Math.min(config.maxPageCount, rankLimit);
     }
 
