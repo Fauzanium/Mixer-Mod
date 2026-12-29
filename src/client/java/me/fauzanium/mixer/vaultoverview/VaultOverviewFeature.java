@@ -53,11 +53,11 @@ public final class VaultOverviewFeature implements Feature {
             Map.entry("NEET", 8),
             Map.entry("NoLife", 9),
             Map.entry("Tenshi", 10),
-            Map.entry("CEO", 50),
-            Map.entry("Custom", 50),
             Map.entry("Bangsawan", 20),
             Map.entry("BloodOrb", 30),
-            Map.entry("Silhoette", 40)
+            Map.entry("Silhouette", 40),
+            Map.entry("CEO", 50),
+            Map.entry("CustomRank", 50),
     );
     private static final VaultOverviewFeature INSTANCE = new VaultOverviewFeature();
 
@@ -281,7 +281,7 @@ public final class VaultOverviewFeature implements Feature {
     public int getAvailablePageCount() {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
-            return config.maxPageCount;
+            return 1;
         }
 
         String rank = findRank(client.player.getTeam() == null
@@ -298,7 +298,7 @@ public final class VaultOverviewFeature implements Feature {
         }
 
         int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, config.maxPageCount);
-        return Math.min(config.maxPageCount, rankLimit);
+        return Math.min(1, rankLimit);
     }
 
     private String findRank(String formattedText) {
