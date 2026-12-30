@@ -306,7 +306,7 @@ public final class VaultOverviewFeature implements Feature {
         }
 
         int rankLimit = RANK_VAULT_LIMITS.getOrDefault(rank, config.maxPageCount);
-        return Math.min(1, rankLimit);
+        return Math.min(config.maxPageCount, rankLimit);
     }
 
     private String findRank(String formattedText) {
