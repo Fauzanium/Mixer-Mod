@@ -74,11 +74,33 @@ jobs:
           echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           echo "Detected bump: $BUMP -> $NEW_VERSION"
 
+      - name: Update version in gradle.properties
+        run: |
+          NEW_VER="${{ steps.version.outputs.new_version }}"
+          # Updates mod_version or version in gradle.properties (only on the runner, not committed)
+          if grep -q '^mod_version=' gradle.properties; then
+            sed -i "s/^mod_version=.*/mod_version=${NEW_VER}/" gradle.properties
+          fi
+          if grep -q '^version=' gradle.properties; then
+            sed -i "s/^version=.*/version=${NEW_VER}/" gradle.properties
+          fi
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 
       - name: Build JAR
-        run: ./gradlew build -Pmod_version=${{ steps.version.outputs.new_version }}
+        run: ./gradlew build -Pmod_version=${{ steps.version.outputs.new_version }} -Pversion=${{ steps.version.outputs.new_version }}
+
+      - name: Prepare main JAR only
+        run: |
+          mkdir -p release-assets
+          MAIN_JAR=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" ! -name "*-javadoc.jar" | head -n1)
+          if [ -z "$MAIN_JAR" ]; then
+            echo "Error: Main JAR not found in build/libs"
+            exit 1
+          fi
+          cp "$MAIN_JAR" "release-assets/mixer-${{ steps.version.outputs.new_version }}.jar"
+          ls -la release-assets
 
       - name: Create Draft Release
         uses: softprops/action-gh-release@v2
@@ -87,7 +109,4 @@ jobs:
           name: "mixer ${{ steps.version.outputs.new_version }}"
           draft: true
           generate_release_notes: true
-          files: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+          files: release-assets/*.jar
