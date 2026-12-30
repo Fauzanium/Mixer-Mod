@@ -57,7 +57,7 @@ public final class VaultOverviewFeature implements Feature {
             Map.entry("BloodOrb", 30),
             Map.entry("Silhouette", 40),
             Map.entry("CEO", 50),
-            Map.entry("CustomRank", 50),
+            Map.entry("CustomRank", 50)
     );
     private static final VaultOverviewFeature INSTANCE = new VaultOverviewFeature();
 
