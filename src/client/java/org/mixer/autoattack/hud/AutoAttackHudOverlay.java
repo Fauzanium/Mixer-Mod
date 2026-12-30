@@ -5,7 +5,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -46,7 +45,6 @@ public final class AutoAttackHudOverlay {
     private final AutoAttackConfig config;
     private final WeaponSkillManager skillManager;
     private final PlayerHpTracker hpTracker;
-    private long lastHudRenderTimeMs = 0L;
 
     public AutoAttackHudOverlay(AutoAttackConfig config, WeaponSkillManager skillManager, PlayerHpTracker hpTracker) {
         this.config = config;
@@ -82,20 +80,12 @@ public final class AutoAttackHudOverlay {
         if (player == null || client.level == null) {
             return;
         }
-        this.lastHudRenderTimeMs = System.currentTimeMillis();
         if (client.gui.screen() instanceof HudPositionEditorScreen) {
             return;
         }
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
         List<OrderedLayerTask> tasks = new ArrayList<>(3);
-        IconHitBox[] hoveredBuffHolder = new IconHitBox[1];
-        int[] freeMouseCoords = new int[]{-1, -1};
-        boolean freeCursorOnHud = client.gui.screen() == null && !client.mouseHandler.isMouseGrabbed();
-        if (freeCursorOnHud) {
-            freeMouseCoords[0] = (int) client.mouseHandler.getScaledXPos(client.getWindow());
-            freeMouseCoords[1] = (int) client.mouseHandler.getScaledYPos(client.getWindow());
-        }
 
         boolean hpMatchesPass = negativeZOnly ? this.config.hpBarZIndex < 0 : this.config.hpBarZIndex >= 0;
         if (hpMatchesPass && this.config.customHpBarEnabled && this.shouldShowPlayerHealth(player)) {
@@ -112,11 +102,7 @@ public final class AutoAttackHudOverlay {
             tasks.add(new OrderedLayerTask(this.config.buffHudZIndex, 1, () -> {
                 List<IconHitBox> boxes = this.layoutBuffIcons(player, buffEntries, screenWidth, screenHeight);
                 for (IconHitBox box : boxes) {
-                    boolean isHovered = freeCursorOnHud && box.contains(freeMouseCoords[0], freeMouseCoords[1]);
-                    if (isHovered) {
-                        hoveredBuffHolder[0] = box;
-                    }
-                    this.drawBuffIconBox(graphics, box, isHovered);
+                    this.drawBuffIconBox(graphics, box);
                 }
             }));
         }
@@ -138,10 +124,6 @@ public final class AutoAttackHudOverlay {
             graphics.nextStratum();
             task.drawAction().run();
         }
-        if (hoveredBuffHolder[0] != null) {
-            graphics.nextStratum();
-            this.drawCustomTooltipBox(graphics, client.font, buildTooltipLines(hoveredBuffHolder[0].entry()), freeMouseCoords[0], freeMouseCoords[1], screenWidth, screenHeight);
-        }
     }
 
     private boolean shouldShowPlayerHealth(LocalPlayer player) {
@@ -149,35 +131,6 @@ public final class AutoAttackHudOverlay {
             return false;
         }
         return !player.isCreative() || this.hpTracker.hasActiveServerHp();
-    }
-
-    public void renderScreenHoverOverlay(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (screen instanceof HudPositionEditorScreen || !this.config.showBuffIconsAboveFood) {
-            return;
-        }
-        if (System.currentTimeMillis() - this.lastHudRenderTimeMs > 500L) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
-        LocalPlayer player = client.player;
-        if (player == null || client.level == null || player.isSpectator()) {
-            return;
-        }
-        List<BuffIconEntry> buffEntries = this.collectActiveBuffAndDebuffEntries(player);
-        if (buffEntries.isEmpty()) {
-            return;
-        }
-        int screenWidth = client.getWindow().getGuiScaledWidth();
-        int screenHeight = client.getWindow().getGuiScaledHeight();
-        List<IconHitBox> boxes = this.layoutBuffIcons(player, buffEntries, screenWidth, screenHeight);
-        for (IconHitBox box : boxes) {
-            if (box.contains(mouseX, mouseY)) {
-                int highlightColor = box.entry().buff() ? -8650838 : -34182;
-                graphics.outline(box.x() - 1, box.y() - 1, box.size() + 2, box.size() + 2, highlightColor);
-                graphics.setComponentTooltipForNextFrame(client.font, buildTooltipLines(box.entry()), mouseX, mouseY);
-                break;
-            }
-        }
     }
 
     public PlayerHpTracker.HpSnapshot getEditorHpSnapshot(LocalPlayer player) {
@@ -511,7 +464,7 @@ public final class AutoAttackHudOverlay {
         return list;
     }
 
-    public void drawBuffIconBox(GuiGraphicsExtractor graphics, IconHitBox box, boolean hovered) {
+    public void drawBuffIconBox(GuiGraphicsExtractor graphics, IconHitBox box) {
         int s = BUFF_ICON_SIZE;
         float iconScale = (float) box.size() / (float) s;
         var pose = graphics.pose();
@@ -520,8 +473,8 @@ public final class AutoAttackHudOverlay {
         pose.scale(iconScale, iconScale);
 
         BuffIconEntry entry = box.entry();
-        int bg = hovered ? -434429134 : -871361249;
-        int border = entry.buff() ? (hovered ? -8650838 : -13710223) : (hovered ? -34182 : -1618884);
+        int bg = -871361249;
+        int border = entry.buff() ? -13710223 : -1618884;
         int barColor = entry.buff() ? -13710223 : -1618884;
         graphics.fill(0, 0, s, s, bg);
         graphics.outline(0, 0, s, s, border);
@@ -533,39 +486,6 @@ public final class AutoAttackHudOverlay {
         graphics.fill(1, s - 2, 1 + filled, s - 1, barColor);
 
         pose.popMatrix();
-    }
-
-    public static List<Component> buildTooltipLines(BuffIconEntry entry) {
-        List<Component> lines = new ArrayList<>(3);
-        MutableComponent badge = entry.buff() ? Component.literal("[BUFF] ").withStyle(ChatFormatting.GREEN) : Component.literal("[DEBUFF] ").withStyle(ChatFormatting.RED);
-        lines.add(Component.empty().append(badge).append(entry.displayName().copy().withStyle(ChatFormatting.WHITE)));
-        lines.add(Component.literal("Duration: ").withStyle(ChatFormatting.GRAY).append(Component.literal(entry.durationText()).withStyle(ChatFormatting.YELLOW)));
-        lines.add(Component.literal("Type: " + entry.sourceLabel()).withStyle(ChatFormatting.DARK_GRAY));
-        return lines;
-    }
-
-    private void drawCustomTooltipBox(GuiGraphicsExtractor graphics, Font font, List<Component> lines, int mouseX, int mouseY, int screenWidth, int screenHeight) {
-        int maxWidth = 0;
-        for (Component line : lines) {
-            maxWidth = Math.max(maxWidth, font.width(line));
-        }
-        int padding = 5;
-        int lineHeight = 10;
-        int boxWidth = maxWidth + padding * 2;
-        int boxHeight = lines.size() * lineHeight + padding * 2 - 2;
-        int tx = mouseX + 10;
-        int ty = mouseY - boxHeight - 6;
-        if (tx + boxWidth > screenWidth - SCREEN_PADDING) {
-            tx = Math.max(SCREEN_PADDING, mouseX - boxWidth - 8);
-        }
-        if (ty < SCREEN_PADDING) {
-            ty = Math.min(screenHeight - boxHeight - SCREEN_PADDING, mouseY + 12);
-        }
-        graphics.fill(tx, ty, tx + boxWidth, ty + boxHeight, -267384808);
-        graphics.outline(tx, ty, boxWidth, boxHeight, -9675545);
-        for (int i = 0; i < lines.size(); ++i) {
-            graphics.text(font, lines.get(i), tx + padding, ty + padding + i * lineHeight, -1, true);
-        }
     }
 
     private static Identifier resolveMobEffectSprite(MobEffectInstance instance) {

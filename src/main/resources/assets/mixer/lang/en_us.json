@@ -112,5 +112,10 @@
   "mixer.config.item_highlighter.toast_position.top_center": "Top Center",
   "mixer.config.item_highlighter.chat_notification": "Chat Notification",
   "mixer.config.item_highlighter.alert_sound": "Play Alert Sound",
-  "mixer.config.item_highlighter.preview_alert": "Preview Toast & Alert (on Save)"
+  "mixer.config.item_highlighter.preview_alert": "Preview Toast & Alert (on Save)",
+  "mixer.config.category.trade_guard": "Trade Guard",
+  "mixer.config.trade_guard.description": "Prevents accidentally trading an already-Blessed item for a Blessed result at Villager/Merchant traders and custom Trader GUIs.",
+  "mixer.config.trade_guard.enabled": "Prevent Blessed-to-Blessed Trade",
+  "mixer.config.trade_guard.show_warning": "Show Warning Message",
+  "mixer.config.trade_guard.alert_sound": "Play Alert Sound"
 }

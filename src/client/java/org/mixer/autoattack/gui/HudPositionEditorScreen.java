@@ -114,8 +114,7 @@ public final class HudPositionEditorScreen extends Screen {
         }
         graphics.centeredText(this.font, Component.literal("Drag: Move | Scroll / [Size-][Size+]: Resize | [Z-][Z+]: Layer | Right Click: Reset"), this.width / 2, 29, -2039584);
         LocalPlayer player = this.minecraft != null ? this.minecraft.player : null;
-        AutoAttackHudOverlay.IconHitBox[] hoveredBuffHolder = new AutoAttackHudOverlay.IconHitBox[1];
-        List<EditorElementLayout> layouts = this.buildEditorLayouts(graphics, player, mouseX, mouseY, hoveredBuffHolder);
+        List<EditorElementLayout> layouts = this.buildEditorLayouts(graphics, player);
         List<EditorElementLayout> renderOrder = new ArrayList<>(layouts);
         renderOrder.sort(Comparator.comparingInt(EditorElementLayout::zIndex));
         for (EditorElementLayout elem : renderOrder) {
@@ -125,13 +124,9 @@ public final class HudPositionEditorScreen extends Screen {
             this.drawDragFrame(graphics, elem.contentBounds(), elem.title(), elem.scalePercent(), elem.zIndex(), hovered || active, elem.accentColor());
             elem.renderContent().run();
         }
-        if (hoveredBuffHolder[0] != null && this.activeDrag == DragTarget.NONE) {
-            graphics.nextStratum();
-            graphics.setComponentTooltipForNextFrame(this.font, AutoAttackHudOverlay.buildTooltipLines(hoveredBuffHolder[0].entry()), mouseX, mouseY);
-        }
     }
 
-    private List<EditorElementLayout> buildEditorLayouts(GuiGraphicsExtractor graphics, LocalPlayer player, int mouseX, int mouseY, AutoAttackHudOverlay.IconHitBox[] hoveredBuffOut) {
+    private List<EditorElementLayout> buildEditorLayouts(GuiGraphicsExtractor graphics, LocalPlayer player) {
         List<EditorElementLayout> list = new ArrayList<>(3);
         AutoAttackHudOverlay.HudBounds hpBounds = this.hudOverlay.computeHpHudBounds(this.width, this.height);
         String hpTitle = "Healthbar";
@@ -151,11 +146,7 @@ public final class HudPositionEditorScreen extends Screen {
         list.add(new EditorElementLayout(DragTarget.BUFF_HUD, this.config.buffHudScalePercent, this.config.buffHudZIndex, buffBounds, buffGrab, buffTitle, -11141240, () -> {
             if (graphics != null) {
                 for (AutoAttackHudOverlay.IconHitBox box : buffBoxes) {
-                    boolean iconHover = this.activeDrag == DragTarget.NONE && box.contains(mouseX, mouseY);
-                    if (iconHover && hoveredBuffOut != null) {
-                        hoveredBuffOut[0] = box;
-                    }
-                    this.hudOverlay.drawBuffIconBox(graphics, box, iconHover);
+                    this.hudOverlay.drawBuffIconBox(graphics, box);
                 }
             }
         }));
@@ -229,7 +220,7 @@ public final class HudPositionEditorScreen extends Screen {
 
     private EditorElementLayout pickTopmostElementAt(double mx, double my) {
         LocalPlayer player = this.minecraft != null ? this.minecraft.player : null;
-        List<EditorElementLayout> layouts = this.buildEditorLayouts(null, player, (int) mx, (int) my, null);
+        List<EditorElementLayout> layouts = this.buildEditorLayouts(null, player);
         layouts.sort(Comparator.comparingInt(EditorElementLayout::zIndex).reversed());
         for (EditorElementLayout elem : layouts) {
             if (elem.grabArea().contains(mx, my)) {

@@ -15,7 +15,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -157,9 +156,6 @@ public final class AutoAttackFeature implements Feature {
         });
         HudElementRegistry.addFirst(Mixer.id("auto_attack_hud_back_layer"), this.hudOverlay::renderBackgroundHud);
         HudElementRegistry.addLast(Mixer.id("auto_attack_hud_front_layer"), this.hudOverlay::renderForegroundHud);
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
-                ScreenEvents.afterExtract(screen).register((scr, graphics, mouseX, mouseY, tickDelta) ->
-                        this.hudOverlay.renderScreenHoverOverlay(scr, graphics, mouseX, mouseY)));
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndClientTick);
     }
 

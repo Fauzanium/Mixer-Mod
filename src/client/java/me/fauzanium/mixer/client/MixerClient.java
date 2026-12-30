@@ -10,6 +10,7 @@ import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import me.fauzanium.mixer.itemhighlight.ItemHighlightCommand;
 import me.fauzanium.mixer.itemhighlight.ItemHighlightFeature;
 import me.fauzanium.mixer.mutetext.MuteTextFeature;
+import me.fauzanium.mixer.tradeguard.TradeGuardFeature;
 import me.fauzanium.mixer.vaultoverview.VaultOverviewFeature;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -35,6 +36,7 @@ public class MixerClient implements ClientModInitializer {
         registry.add(MuteTextFeature.getInstance());
         registry.add(VaultOverviewFeature.getInstance());
         registry.add(ItemHighlightFeature.getInstance());
+        registry.add(TradeGuardFeature.getInstance());
         registry.add(AutoAttackFeature.getInstance());
         registry.registerAll();
 
