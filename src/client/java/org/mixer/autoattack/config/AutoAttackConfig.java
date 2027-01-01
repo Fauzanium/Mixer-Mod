@@ -16,6 +16,11 @@ import java.nio.file.Path;
  * Settings for Auto-Attack, stored under {@code "auto_attack"} in {@code config/mixer.json}.
  */
 public final class AutoAttackConfig {
+    public static final double MIN_DETECTION_RANGE = 1.0;
+    public static final double MAX_DETECTION_RANGE = 65.0;
+    public static final int MIN_HUD_SCALE_PERCENT = 50;
+    public static final int MAX_HUD_SCALE_PERCENT = 200;
+
     private static final Gson LEGACY_GSON = new GsonBuilder().create();
     private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("autoattack.json");
 
@@ -33,6 +38,7 @@ public final class AutoAttackConfig {
 
     public boolean autoFeedEnabled = false;
     public int autoFeedIntervalSeconds = 60;
+    public int postJoinCommandDelaySeconds = 5;
 
     public boolean customSkillHudPos = false;
     public double skillHudRelX = 1.0;
@@ -50,6 +56,10 @@ public final class AutoAttackConfig {
     public int buffHudZIndex = 2;
     public int skillHudZIndex = 3;
 
+    public int hpBarScalePercent = 100;
+    public int buffHudScalePercent = 100;
+    public int skillHudScalePercent = 100;
+
     public AutoAttackConfig() {
     }
 
@@ -59,10 +69,10 @@ public final class AutoAttackConfig {
         } else if (intervalTicks > 40) {
             intervalTicks = 40;
         }
-        if (Double.isNaN(maxRange) || maxRange < 1.0) {
-            maxRange = 1.0;
-        } else if (maxRange > 25.0) {
-            maxRange = 25.0;
+        if (Double.isNaN(maxRange) || maxRange < MIN_DETECTION_RANGE) {
+            maxRange = MIN_DETECTION_RANGE;
+        } else if (maxRange > MAX_DETECTION_RANGE) {
+            maxRange = MAX_DETECTION_RANGE;
         }
         maxRange = Math.round(maxRange * 2.0) / 2.0;
 
@@ -77,6 +87,7 @@ public final class AutoAttackConfig {
         } else if (autoFeedIntervalSeconds > 3600) {
             autoFeedIntervalSeconds = 3600;
         }
+        postJoinCommandDelaySeconds = Math.clamp(postJoinCommandDelaySeconds, 0, 30);
 
         skillHudRelX = clamp01(skillHudRelX, 1.0);
         skillHudRelY = clamp01(skillHudRelY, 0.5);
@@ -88,6 +99,10 @@ public final class AutoAttackConfig {
         hpBarZIndex = Math.clamp(hpBarZIndex, -50, 50);
         buffHudZIndex = Math.clamp(buffHudZIndex, -50, 50);
         skillHudZIndex = Math.clamp(skillHudZIndex, -50, 50);
+
+        hpBarScalePercent = Math.clamp(hpBarScalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT);
+        buffHudScalePercent = Math.clamp(buffHudScalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT);
+        skillHudScalePercent = Math.clamp(skillHudScalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT);
     }
 
     private static double clamp01(double value, double fallback) {
@@ -110,6 +125,9 @@ public final class AutoAttackConfig {
         hpBarZIndex = 1;
         buffHudZIndex = 2;
         skillHudZIndex = 3;
+        hpBarScalePercent = 100;
+        buffHudScalePercent = 100;
+        skillHudScalePercent = 100;
     }
 
     /**

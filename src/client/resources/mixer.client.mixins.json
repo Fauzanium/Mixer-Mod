@@ -6,7 +6,10 @@
 		"ExampleClientMixin",
 		"ClientPacketListenerMixin",
 		"VaultContainerMixin",
-		"ChatComponentMixin"
+		"ChatComponentMixin",
+		"ClothConfigElementEntryMixin",
+		"EditBoxFocusGuardMixin",
+		"TradeGuardMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -5,7 +5,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -46,7 +45,6 @@ public final class AutoAttackHudOverlay {
     private final AutoAttackConfig config;
     private final WeaponSkillManager skillManager;
     private final PlayerHpTracker hpTracker;
-    private long lastHudRenderTimeMs = 0L;
 
     public AutoAttackHudOverlay(AutoAttackConfig config, WeaponSkillManager skillManager, PlayerHpTracker hpTracker) {
         this.config = config;
@@ -82,20 +80,12 @@ public final class AutoAttackHudOverlay {
         if (player == null || client.level == null) {
             return;
         }
-        this.lastHudRenderTimeMs = System.currentTimeMillis();
         if (client.gui.screen() instanceof HudPositionEditorScreen) {
             return;
         }
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
         List<OrderedLayerTask> tasks = new ArrayList<>(3);
-        IconHitBox[] hoveredBuffHolder = new IconHitBox[1];
-        int[] freeMouseCoords = new int[]{-1, -1};
-        boolean freeCursorOnHud = client.gui.screen() == null && !client.mouseHandler.isMouseGrabbed();
-        if (freeCursorOnHud) {
-            freeMouseCoords[0] = (int) client.mouseHandler.getScaledXPos(client.getWindow());
-            freeMouseCoords[1] = (int) client.mouseHandler.getScaledYPos(client.getWindow());
-        }
 
         boolean hpMatchesPass = negativeZOnly ? this.config.hpBarZIndex < 0 : this.config.hpBarZIndex >= 0;
         if (hpMatchesPass && this.config.customHpBarEnabled && this.shouldShowPlayerHealth(player)) {
@@ -112,11 +102,7 @@ public final class AutoAttackHudOverlay {
             tasks.add(new OrderedLayerTask(this.config.buffHudZIndex, 1, () -> {
                 List<IconHitBox> boxes = this.layoutBuffIcons(player, buffEntries, screenWidth, screenHeight);
                 for (IconHitBox box : boxes) {
-                    boolean isHovered = freeCursorOnHud && box.contains(freeMouseCoords[0], freeMouseCoords[1]);
-                    if (isHovered) {
-                        hoveredBuffHolder[0] = box;
-                    }
-                    this.drawBuffIconBox(graphics, box, isHovered);
+                    this.drawBuffIconBox(graphics, box);
                 }
             }));
         }
@@ -138,10 +124,6 @@ public final class AutoAttackHudOverlay {
             graphics.nextStratum();
             task.drawAction().run();
         }
-        if (hoveredBuffHolder[0] != null) {
-            graphics.nextStratum();
-            this.drawCustomTooltipBox(graphics, client.font, buildTooltipLines(hoveredBuffHolder[0].entry()), freeMouseCoords[0], freeMouseCoords[1], screenWidth, screenHeight);
-        }
     }
 
     private boolean shouldShowPlayerHealth(LocalPlayer player) {
@@ -149,35 +131,6 @@ public final class AutoAttackHudOverlay {
             return false;
         }
         return !player.isCreative() || this.hpTracker.hasActiveServerHp();
-    }
-
-    public void renderScreenHoverOverlay(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (screen instanceof HudPositionEditorScreen || !this.config.showBuffIconsAboveFood) {
-            return;
-        }
-        if (System.currentTimeMillis() - this.lastHudRenderTimeMs > 500L) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
-        LocalPlayer player = client.player;
-        if (player == null || client.level == null || player.isSpectator()) {
-            return;
-        }
-        List<BuffIconEntry> buffEntries = this.collectActiveBuffAndDebuffEntries(player);
-        if (buffEntries.isEmpty()) {
-            return;
-        }
-        int screenWidth = client.getWindow().getGuiScaledWidth();
-        int screenHeight = client.getWindow().getGuiScaledHeight();
-        List<IconHitBox> boxes = this.layoutBuffIcons(player, buffEntries, screenWidth, screenHeight);
-        for (IconHitBox box : boxes) {
-            if (box.contains(mouseX, mouseY)) {
-                int highlightColor = box.entry().buff() ? -8650838 : -34182;
-                graphics.outline(box.x() - 1, box.y() - 1, box.size() + 2, box.size() + 2, highlightColor);
-                graphics.setComponentTooltipForNextFrame(client.font, buildTooltipLines(box.entry()), mouseX, mouseY);
-                break;
-            }
-        }
     }
 
     public PlayerHpTracker.HpSnapshot getEditorHpSnapshot(LocalPlayer player) {
@@ -188,24 +141,42 @@ public final class AutoAttackHudOverlay {
         return new PlayerHpTracker.HpSnapshot(170.0, 170.0, 1.0f, 1.0f, 0.0f, false, "170/170");
     }
 
+    public float getHpScale() {
+        return Math.clamp(this.config.hpBarScalePercent, AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT) / 100.0f;
+    }
+
+    public float getBuffScale() {
+        return Math.clamp(this.config.buffHudScalePercent, AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT) / 100.0f;
+    }
+
+    public float getSkillScale() {
+        return Math.clamp(this.config.skillHudScalePercent, AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT) / 100.0f;
+    }
+
     public HudBounds computeHpHudBounds(int screenWidth, int screenHeight) {
+        float scale = this.getHpScale();
+        int scaledW = Math.max(1, Math.round(HP_HUD_WIDTH * scale));
+        int scaledH = Math.max(1, Math.round(HP_HUD_HEIGHT * scale));
         int x;
         int y;
         if (this.config.customHpHudPos) {
-            int maxX = Math.max(SCREEN_PADDING, screenWidth - HP_HUD_WIDTH - SCREEN_PADDING);
-            int maxY = Math.max(SCREEN_PADDING, screenHeight - HP_HUD_HEIGHT - SCREEN_PADDING);
+            int maxX = Math.max(SCREEN_PADDING, screenWidth - scaledW - SCREEN_PADDING);
+            int maxY = Math.max(SCREEN_PADDING, screenHeight - scaledH - SCREEN_PADDING);
             x = SCREEN_PADDING + (int) Math.round(this.config.hpHudRelX * (double) (maxX - SCREEN_PADDING));
             y = SCREEN_PADDING + (int) Math.round(this.config.hpHudRelY * (double) (maxY - SCREEN_PADDING));
         } else {
             x = screenWidth / 2 - 91;
-            y = screenHeight - 39 - 10;
+            y = (screenHeight - 30) - scaledH;
         }
-        return new HudBounds(x, y, HP_HUD_WIDTH, HP_HUD_HEIGHT);
+        return new HudBounds(x, y, scaledW, scaledH);
     }
 
     public void applyCustomHpHudTopLeft(int newX, int newY, int screenWidth, int screenHeight) {
-        int maxX = Math.max(5, screenWidth - HP_HUD_WIDTH - SCREEN_PADDING);
-        int maxY = Math.max(5, screenHeight - HP_HUD_HEIGHT - SCREEN_PADDING);
+        float scale = this.getHpScale();
+        int scaledW = Math.max(1, Math.round(HP_HUD_WIDTH * scale));
+        int scaledH = Math.max(1, Math.round(HP_HUD_HEIGHT * scale));
+        int maxX = Math.max(5, screenWidth - scaledW - SCREEN_PADDING);
+        int maxY = Math.max(5, screenHeight - scaledH - SCREEN_PADDING);
         int clampedX = Math.clamp(newX, SCREEN_PADDING, maxX);
         int clampedY = Math.clamp(newY, SCREEN_PADDING, maxY);
         this.config.customHpHudPos = true;
@@ -214,6 +185,12 @@ public final class AutoAttackHudOverlay {
     }
 
     public void drawHpBarAt(GuiGraphicsExtractor graphics, Font font, PlayerHpTracker.HpSnapshot snapshot, int x, int y) {
+        float scale = this.getHpScale();
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate((float) x, (float) y);
+        pose.scale(scale, scale);
+
         String[] parts = snapshot.formattedLabel().split("/", 2);
         String curPart = parts.length > 0 ? parts[0] : "0";
         String maxPart = parts.length > 1 ? parts[1] : "0";
@@ -222,15 +199,15 @@ public final class AutoAttackHudOverlay {
                 .append(Component.literal("/" + maxPart).withStyle(ChatFormatting.GRAY))
                 .append(Component.literal("\u2764").withStyle(ChatFormatting.RED));
         int textWidth = font.width(hpText);
-        int textX = x + (HP_HUD_WIDTH - textWidth) / 2;
-        graphics.text(font, hpText, textX, y + 1, -1, true);
+        int textX = (HP_HUD_WIDTH - textWidth) / 2;
+        graphics.text(font, hpText, textX, 1, -1, true);
 
-        int barY = y + HP_TEXT_HEIGHT;
+        int barY = HP_TEXT_HEIGHT;
         int borderColor = snapshot.damageFlashing() ? -1 : -11920350;
-        graphics.fill(x, barY, x + HP_HUD_WIDTH, barY + HP_BAR_HEIGHT, -435351788);
-        graphics.outline(x, barY, HP_HUD_WIDTH, HP_BAR_HEIGHT, borderColor);
+        graphics.fill(0, barY, HP_HUD_WIDTH, barY + HP_BAR_HEIGHT, -435351788);
+        graphics.outline(0, barY, HP_HUD_WIDTH, HP_BAR_HEIGHT, borderColor);
 
-        int ix = x + 1;
+        int ix = 1;
         int iy = barY + 1;
         int iw = 80;
         int ih = 7;
@@ -259,6 +236,8 @@ public final class AutoAttackHudOverlay {
             int notchX = ix + iw * quarter / 4;
             graphics.fill(notchX, iy, notchX + 1, iy + ih, 0x3A000000);
         }
+
+        pose.popMatrix();
     }
 
     public List<WeaponSkillManager.HudSkillEntry> getEditorSkillEntries(LocalPlayer player) {
@@ -272,7 +251,7 @@ public final class AutoAttackHudOverlay {
         );
     }
 
-    public HudBounds computeSkillHudBounds(Font font, List<WeaponSkillManager.HudSkillEntry> entries, int screenWidth, int screenHeight) {
+    public int computeBaseSkillCardWidth(Font font, List<WeaponSkillManager.HudSkillEntry> entries) {
         int cardWidth = 148;
         for (WeaponSkillManager.HudSkillEntry entry : entries) {
             String headerPlain = "[" + entry.handSlot().label() + "] " + entry.skillName();
@@ -281,20 +260,28 @@ public final class AutoAttackHudOverlay {
                 cardWidth = Math.min(200, needed);
             }
         }
+        return cardWidth;
+    }
+
+    public HudBounds computeSkillHudBounds(Font font, List<WeaponSkillManager.HudSkillEntry> entries, int screenWidth, int screenHeight) {
+        int baseCardWidth = this.computeBaseSkillCardWidth(font, entries);
         int count = Math.max(1, entries.size());
-        int totalHeight = count * SKILL_CARD_HEIGHT + (count - 1) * SKILL_CARD_GAP;
+        int baseTotalHeight = count * SKILL_CARD_HEIGHT + (count - 1) * SKILL_CARD_GAP;
+        float scale = this.getSkillScale();
+        int scaledW = Math.max(1, Math.round(baseCardWidth * scale));
+        int scaledH = Math.max(1, Math.round(baseTotalHeight * scale));
         int x;
         int y;
         if (this.config.customSkillHudPos) {
-            int maxX = Math.max(SCREEN_PADDING, screenWidth - cardWidth - SCREEN_PADDING);
-            int maxY = Math.max(SCREEN_PADDING, screenHeight - totalHeight - SCREEN_PADDING);
+            int maxX = Math.max(SCREEN_PADDING, screenWidth - scaledW - SCREEN_PADDING);
+            int maxY = Math.max(SCREEN_PADDING, screenHeight - scaledH - SCREEN_PADDING);
             x = SCREEN_PADDING + (int) Math.round(this.config.skillHudRelX * (double) (maxX - SCREEN_PADDING));
             y = SCREEN_PADDING + (int) Math.round(this.config.skillHudRelY * (double) (maxY - SCREEN_PADDING));
         } else {
-            x = Math.max(SCREEN_PADDING, screenWidth - cardWidth - 6);
-            y = Math.max(36, (screenHeight - totalHeight) / 2);
+            x = Math.max(SCREEN_PADDING, screenWidth - scaledW - 6);
+            y = Math.max(36, (screenHeight - scaledH) / 2);
         }
-        return new HudBounds(x, y, cardWidth, totalHeight);
+        return new HudBounds(x, y, scaledW, scaledH);
     }
 
     public void applyCustomSkillHudTopLeft(int newX, int newY, int boxWidth, int boxHeight, int screenWidth, int screenHeight) {
@@ -307,12 +294,19 @@ public final class AutoAttackHudOverlay {
         this.config.skillHudRelY = (double) (clampedY - SCREEN_PADDING) / (double) Math.max(1, maxY - SCREEN_PADDING);
     }
 
-    public void drawSkillCardsAt(GuiGraphicsExtractor graphics, Font font, List<WeaponSkillManager.HudSkillEntry> entries, int cardX, int startY, int cardWidth) {
+    public void drawSkillCardsAt(GuiGraphicsExtractor graphics, Font font, List<WeaponSkillManager.HudSkillEntry> entries, int cardX, int startY, int ignoredScaledWidth) {
+        int baseCardWidth = this.computeBaseSkillCardWidth(font, entries);
+        float scale = this.getSkillScale();
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate((float) cardX, (float) startY);
+        pose.scale(scale, scale);
+
         long now = System.currentTimeMillis();
         boolean pulseBright = now / 220L % 2L == 0L;
         for (int i = 0; i < entries.size(); ++i) {
             WeaponSkillManager.HudSkillEntry entry = entries.get(i);
-            int y = startY + i * (SKILL_CARD_HEIGHT + SKILL_CARD_GAP);
+            int y = i * (SKILL_CARD_HEIGHT + SKILL_CARD_GAP);
             int bgColor = entry.justBecameReady() ? -669964775 : -871361507;
             int borderColor;
             int accentColor;
@@ -323,14 +317,14 @@ public final class AutoAttackHudOverlay {
                 borderColor = -1671646;
                 accentColor = -812014;
             }
-            graphics.fill(cardX, y, cardX + cardWidth, y + SKILL_CARD_HEIGHT, bgColor);
-            graphics.outline(cardX, y, cardWidth, SKILL_CARD_HEIGHT, borderColor);
-            graphics.fill(cardX + 1, y + 1, cardX + 4, y + SKILL_CARD_HEIGHT - 1, accentColor);
+            graphics.fill(0, y, baseCardWidth, y + SKILL_CARD_HEIGHT, bgColor);
+            graphics.outline(0, y, baseCardWidth, SKILL_CARD_HEIGHT, borderColor);
+            graphics.fill(1, y + 1, 4, y + SKILL_CARD_HEIGHT - 1, accentColor);
             if (entry.iconStack() != null && !entry.iconStack().isEmpty()) {
-                graphics.fakeItem(entry.iconStack(), cardX + 6, y + 6);
+                graphics.fakeItem(entry.iconStack(), 6, y + 6);
             }
-            int textX = cardX + 25;
-            int maxTextWidth = cardWidth - 29;
+            int textX = 25;
+            int maxTextWidth = baseCardWidth - 29;
             ChatFormatting handColor = entry.handSlot() == WeaponSkillManager.HandSlot.MAIN_HAND ? ChatFormatting.AQUA : ChatFormatting.LIGHT_PURPLE;
             String trimmedSkillName = trimToWidth(font, entry.skillName(), maxTextWidth - font.width("[" + entry.handSlot().label() + "] "));
             MutableComponent titleLine = Component.literal("[" + entry.handSlot().label() + "] ").withStyle(handColor)
@@ -345,14 +339,16 @@ public final class AutoAttackHudOverlay {
             graphics.text(font, Component.literal(cdLabel), textX, y + 16, -13244, true);
             if (entry.totalCooldownSeconds() > 0.0) {
                 float ratio = (float) Math.clamp(entry.remainingSeconds() / entry.totalCooldownSeconds(), 0.0, 1.0);
-                int barFullWidth = cardWidth - 8;
+                int barFullWidth = baseCardWidth - 8;
                 int barFilled = Math.round((float) barFullWidth * ratio);
-                int barX = cardX + 5;
+                int barX = 5;
                 int barY = y + SKILL_CARD_HEIGHT - 3;
                 graphics.fill(barX, barY, barX + barFullWidth, barY + 2, 0x66000000);
                 graphics.fill(barX, barY, barX + barFilled, barY + 2, -812014);
             }
         }
+
+        pose.popMatrix();
     }
 
     public List<BuffIconEntry> getEditorBuffEntries(LocalPlayer player) {
@@ -368,12 +364,28 @@ public final class AutoAttackHudOverlay {
         );
     }
 
+    private int getScaledBuffIconSize() {
+        return Math.max(9, Math.round(BUFF_ICON_SIZE * this.getBuffScale()));
+    }
+
+    private int getScaledBuffIconGap() {
+        return Math.max(1, Math.round(BUFF_ICON_GAP * this.getBuffScale()));
+    }
+
+    private int getScaledBuffGroupWidth() {
+        int s = this.getScaledBuffIconSize();
+        int g = this.getScaledBuffIconGap();
+        return BUFF_ICONS_PER_ROW * s + (BUFF_ICONS_PER_ROW - 1) * g;
+    }
+
     public HudBounds computeBuffAnchorBounds(LocalPlayer player, int screenWidth, int screenHeight) {
+        int groupWidth = this.getScaledBuffGroupWidth();
+        int iconSize = this.getScaledBuffIconSize();
         int x;
         int y;
         if (this.config.customBuffHudPos) {
-            int maxX = Math.max(SCREEN_PADDING, screenWidth - BUFF_GROUP_WIDTH - SCREEN_PADDING);
-            int maxY = Math.max(SCREEN_PADDING, screenHeight - BUFF_ICON_SIZE - SCREEN_PADDING);
+            int maxX = Math.max(SCREEN_PADDING, screenWidth - groupWidth - SCREEN_PADDING);
+            int maxY = Math.max(SCREEN_PADDING, screenHeight - iconSize - SCREEN_PADDING);
             x = SCREEN_PADDING + (int) Math.round(this.config.buffHudRelX * (double) (maxX - SCREEN_PADDING));
             y = SCREEN_PADDING + (int) Math.round(this.config.buffHudRelY * (double) (maxY - SCREEN_PADDING));
         } else {
@@ -383,15 +395,17 @@ public final class AutoAttackHudOverlay {
             if (player != null && player.getAirSupply() < player.getMaxAirSupply()) {
                 foodTopY -= 10;
             }
-            x = foodRightX - BUFF_GROUP_WIDTH;
-            y = foodTopY - BUFF_ICON_SIZE - 3;
+            x = foodRightX - groupWidth;
+            y = foodTopY - iconSize - 3;
         }
-        return new HudBounds(x, y, BUFF_GROUP_WIDTH, BUFF_ICON_SIZE);
+        return new HudBounds(x, y, groupWidth, iconSize);
     }
 
     public void applyCustomBuffAnchorTopLeft(int newX, int newY, int screenWidth, int screenHeight) {
-        int maxX = Math.max(5, screenWidth - BUFF_GROUP_WIDTH - SCREEN_PADDING);
-        int maxY = Math.max(5, screenHeight - BUFF_ICON_SIZE - SCREEN_PADDING);
+        int groupWidth = this.getScaledBuffGroupWidth();
+        int iconSize = this.getScaledBuffIconSize();
+        int maxX = Math.max(5, screenWidth - groupWidth - SCREEN_PADDING);
+        int maxY = Math.max(5, screenHeight - iconSize - SCREEN_PADDING);
         int clampedX = Math.clamp(newX, SCREEN_PADDING, maxX);
         int clampedY = Math.clamp(newY, SCREEN_PADDING, maxY);
         this.config.customBuffHudPos = true;
@@ -403,17 +417,19 @@ public final class AutoAttackHudOverlay {
         if (entries.isEmpty()) {
             return List.of();
         }
+        int iconSize = this.getScaledBuffIconSize();
+        int gap = this.getScaledBuffIconGap();
         HudBounds anchor = this.computeBuffAnchorBounds(player, screenWidth, screenHeight);
         boolean alignRight = !this.config.customBuffHudPos || this.config.buffHudRelX >= 0.5;
         boolean growUp = !this.config.customBuffHudPos || this.config.buffHudRelY >= 0.5;
-        int step = BUFF_ICON_SIZE + BUFF_ICON_GAP;
+        int step = iconSize + gap;
         List<IconHitBox> boxes = new ArrayList<>(entries.size());
         for (int i = 0; i < entries.size(); ++i) {
             int col = i % BUFF_ICONS_PER_ROW;
             int row = i / BUFF_ICONS_PER_ROW;
-            int x = alignRight ? anchor.x() + anchor.width() - BUFF_ICON_SIZE - col * step : anchor.x() + col * step;
+            int x = alignRight ? anchor.x() + anchor.width() - iconSize - col * step : anchor.x() + col * step;
             int y = growUp ? anchor.y() - row * step : anchor.y() + row * step;
-            boxes.add(new IconHitBox(x, y, BUFF_ICON_SIZE, entries.get(i)));
+            boxes.add(new IconHitBox(x, y, iconSize, entries.get(i)));
         }
         return boxes;
     }
@@ -448,55 +464,28 @@ public final class AutoAttackHudOverlay {
         return list;
     }
 
-    public void drawBuffIconBox(GuiGraphicsExtractor graphics, IconHitBox box, boolean hovered) {
-        int x = box.x();
-        int y = box.y();
-        int s = box.size();
+    public void drawBuffIconBox(GuiGraphicsExtractor graphics, IconHitBox box) {
+        int s = BUFF_ICON_SIZE;
+        float iconScale = (float) box.size() / (float) s;
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate((float) box.x(), (float) box.y());
+        pose.scale(iconScale, iconScale);
+
         BuffIconEntry entry = box.entry();
-        int bg = hovered ? -434429134 : -871361249;
-        int border = entry.buff() ? (hovered ? -8650838 : -13710223) : (hovered ? -34182 : -1618884);
+        int bg = -871361249;
+        int border = entry.buff() ? -13710223 : -1618884;
         int barColor = entry.buff() ? -13710223 : -1618884;
-        graphics.fill(x, y, x + s, y + s, bg);
-        graphics.outline(x, y, s, s, border);
+        graphics.fill(0, 0, s, s, bg);
+        graphics.outline(0, 0, s, s, border);
         if (entry.effectSprite() != null) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, entry.effectSprite(), x + 2, y + 2, s - 4, s - 4);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, entry.effectSprite(), 2, 2, s - 4, s - 4);
         }
         int innerWidth = s - 2;
         int filled = Math.max(1, Math.round((float) innerWidth * entry.progressFraction()));
-        graphics.fill(x + 1, y + s - 2, x + 1 + filled, y + s - 1, barColor);
-    }
+        graphics.fill(1, s - 2, 1 + filled, s - 1, barColor);
 
-    public static List<Component> buildTooltipLines(BuffIconEntry entry) {
-        List<Component> lines = new ArrayList<>(3);
-        MutableComponent badge = entry.buff() ? Component.literal("[BUFF] ").withStyle(ChatFormatting.GREEN) : Component.literal("[DEBUFF] ").withStyle(ChatFormatting.RED);
-        lines.add(Component.empty().append(badge).append(entry.displayName().copy().withStyle(ChatFormatting.WHITE)));
-        lines.add(Component.literal("Duration: ").withStyle(ChatFormatting.GRAY).append(Component.literal(entry.durationText()).withStyle(ChatFormatting.YELLOW)));
-        lines.add(Component.literal("Type: " + entry.sourceLabel()).withStyle(ChatFormatting.DARK_GRAY));
-        return lines;
-    }
-
-    private void drawCustomTooltipBox(GuiGraphicsExtractor graphics, Font font, List<Component> lines, int mouseX, int mouseY, int screenWidth, int screenHeight) {
-        int maxWidth = 0;
-        for (Component line : lines) {
-            maxWidth = Math.max(maxWidth, font.width(line));
-        }
-        int padding = 5;
-        int lineHeight = 10;
-        int boxWidth = maxWidth + padding * 2;
-        int boxHeight = lines.size() * lineHeight + padding * 2 - 2;
-        int tx = mouseX + 10;
-        int ty = mouseY - boxHeight - 6;
-        if (tx + boxWidth > screenWidth - SCREEN_PADDING) {
-            tx = Math.max(SCREEN_PADDING, mouseX - boxWidth - 8);
-        }
-        if (ty < SCREEN_PADDING) {
-            ty = Math.min(screenHeight - boxHeight - SCREEN_PADDING, mouseY + 12);
-        }
-        graphics.fill(tx, ty, tx + boxWidth, ty + boxHeight, -267384808);
-        graphics.outline(tx, ty, boxWidth, boxHeight, -9675545);
-        for (int i = 0; i < lines.size(); ++i) {
-            graphics.text(font, lines.get(i), tx + padding, ty + padding + i * lineHeight, -1, true);
-        }
+        pose.popMatrix();
     }
 
     private static Identifier resolveMobEffectSprite(MobEffectInstance instance) {

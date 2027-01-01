@@ -5,6 +5,7 @@ import me.fauzanium.mixer.Mixer;
 import me.fauzanium.mixer.config.MixerConfigScreen;
 import me.fauzanium.mixer.config.ModConfig;
 import me.fauzanium.mixer.core.Feature;
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
@@ -14,7 +15,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -156,9 +156,6 @@ public final class AutoAttackFeature implements Feature {
         });
         HudElementRegistry.addFirst(Mixer.id("auto_attack_hud_back_layer"), this.hudOverlay::renderBackgroundHud);
         HudElementRegistry.addLast(Mixer.id("auto_attack_hud_front_layer"), this.hudOverlay::renderForegroundHud);
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
-                ScreenEvents.afterExtract(screen).register((scr, graphics, mouseX, mouseY, tickDelta) ->
-                        this.hudOverlay.renderScreenHoverOverlay(scr, graphics, mouseX, mouseY)));
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndClientTick);
     }
 
@@ -219,8 +216,8 @@ public final class AutoAttackFeature implements Feature {
                         Component.translatable("mixer.config.auto_attack.max_range"),
                         this.config.maxRange)
                 .setDefaultValue(17.0)
-                .setMin(1.0)
-                .setMax(25.0)
+                .setMin(AutoAttackConfig.MIN_DETECTION_RANGE)
+                .setMax(AutoAttackConfig.MAX_DETECTION_RANGE)
                 .setSaveConsumer(val -> {
                     this.config.maxRange = val;
                     this.saveConfigSection();
@@ -283,6 +280,42 @@ public final class AutoAttackFeature implements Feature {
                 .setDefaultValue(true)
                 .setSaveConsumer(val -> {
                     this.config.customHpBarEnabled = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.hp_scale"),
+                        this.config.hpBarScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.hpBarScalePercent = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.buff_scale"),
+                        this.config.buffHudScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.buffHudScalePercent = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        hudSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.skill_scale"),
+                        this.config.skillHudScalePercent,
+                        AutoAttackConfig.MIN_HUD_SCALE_PERCENT,
+                        AutoAttackConfig.MAX_HUD_SCALE_PERCENT)
+                .setDefaultValue(100)
+                .setSaveConsumer(val -> {
+                    this.config.skillHudScalePercent = val;
                     this.saveConfigSection();
                 })
                 .build());
@@ -366,6 +399,16 @@ public final class AutoAttackFeature implements Feature {
                 .setMax(3600)
                 .setSaveConsumer(val -> {
                     this.config.autoFeedIntervalSeconds = val;
+                    this.saveConfigSection();
+                })
+                .build());
+
+        feedSub.add(entryBuilder.startIntSlider(
+                        Component.translatable("mixer.config.auto_attack.post_join_command_delay"),
+                        this.config.postJoinCommandDelaySeconds, 0, 30)
+                .setDefaultValue(5)
+                .setSaveConsumer(val -> {
+                    this.config.postJoinCommandDelaySeconds = val;
                     this.saveConfigSection();
                 })
                 .build());
@@ -454,7 +497,7 @@ public final class AutoAttackFeature implements Feature {
         }
         INSTANCE.skillManager.onRightClick(client.player);
         if (client.level != null && INSTANCE.skillManager.hasAnyAttackSkillEquipped(client.player)) {
-            INSTANCE.registerAimRayCandidates(client, client.player, 32.0, 0.8, 1500L);
+            INSTANCE.registerAimRayCandidates(client, client.player, Math.max(INSTANCE.config.maxRange, 32.0), 0.8, 1500L);
         }
     }
 
@@ -499,7 +542,7 @@ public final class AutoAttackFeature implements Feature {
         if (player == null || client.level == null || !INSTANCE.skillManager.hasAnyAttackSkillEquipped(player)) {
             return;
         }
-        INSTANCE.registerAimRayCandidates(client, player, 48.0, 1.25, 2400L);
+        INSTANCE.registerAimRayCandidates(client, player, Math.max(INSTANCE.config.maxRange, 48.0), 1.25, 2400L);
     }
 
     public static void onServerDamageEvent(ClientboundDamageEventPacket packet) {
@@ -647,6 +690,7 @@ public final class AutoAttackFeature implements Feature {
     private void onEndClientTick(Minecraft client) {
         if (client.player == null || client.getConnection() == null || client.level == null) {
             this.pendingHitCandidates.clear();
+            this.wasAutoFeedEnabled = false;
             this.antiAfkMacroGuard.tick(client, null);
             return;
         }
@@ -726,6 +770,9 @@ public final class AutoAttackFeature implements Feature {
         }
         LocalPlayer player = client.player;
         if (player == null || client.level == null || client.getConnection() == null || !player.isAlive()) {
+            return;
+        }
+        if (!ServerJoinCommandGuard.canSendAutomatedCommands(client)) {
             return;
         }
         long now = System.currentTimeMillis();

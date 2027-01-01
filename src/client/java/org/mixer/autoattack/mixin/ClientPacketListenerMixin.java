@@ -1,5 +1,6 @@
 package org.mixer.autoattack.mixin;
 
+import me.fauzanium.mixer.core.ServerJoinCommandGuard;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
@@ -71,6 +72,7 @@ public abstract class ClientPacketListenerMixin {
 
     @Inject(method = "sendCommand", at = @At("HEAD"))
     private void mixer$autoattack$onSendCommand(String command, CallbackInfo ci) {
+        ServerJoinCommandGuard.onOutgoingCommandSent(command);
         if (!AutoAttackFeature.isSendingAutomatedCommand()) {
             AutoAttackFeature.onPlayerManualChatOrCommand();
         }

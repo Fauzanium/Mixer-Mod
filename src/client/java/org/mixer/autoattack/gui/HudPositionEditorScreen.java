@@ -45,21 +45,45 @@ public final class HudPositionEditorScreen extends Screen {
     protected void init() {
         int centerX = this.width / 2;
         int topY = 7;
+        this.addRenderableWidget(Button.builder(Component.literal("Size -"), button -> this.adjustTargetScale(this.selectedTarget, -5))
+                .bounds(centerX - 196, topY, 44, 18)
+                .tooltip(Tooltip.create(Component.literal("Decrease size of selected HUD element (-5%)")))
+                .build());
+        this.addRenderableWidget(Button.builder(Component.literal("Size +"), button -> this.adjustTargetScale(this.selectedTarget, 5))
+                .bounds(centerX - 149, topY, 44, 18)
+                .tooltip(Tooltip.create(Component.literal("Increase size of selected HUD element (+5%)")))
+                .build());
         this.addRenderableWidget(Button.builder(Component.literal("Z -"), button -> this.adjustTargetZIndex(this.selectedTarget, -1))
-                .bounds(centerX - 156, topY, 34, 18)
+                .bounds(centerX - 101, topY, 32, 18)
                 .tooltip(Tooltip.create(Component.literal("Decrease Z-Index of selected element (-1 layer)")))
                 .build());
         this.addRenderableWidget(Button.builder(Component.literal("Z +"), button -> this.adjustTargetZIndex(this.selectedTarget, 1))
-                .bounds(centerX - 118, topY, 34, 18)
+                .bounds(centerX - 66, topY, 32, 18)
                 .tooltip(Tooltip.create(Component.literal("Increase Z-Index of selected element (+1 layer)")))
                 .build());
         this.addRenderableWidget(Button.builder(Component.literal("Reset All"), button -> {
             this.config.resetHudPositions();
             this.onSaveConfig.run();
-        }).bounds(centerX - 78, topY, 108, 18).build());
+        }).bounds(centerX - 30, topY, 96, 18).build());
         this.addRenderableWidget(Button.builder(Component.literal("Save & Done"), button -> this.onClose())
-                .bounds(centerX + 36, topY, 120, 18)
+                .bounds(centerX + 70, topY, 122, 18)
                 .build());
+    }
+
+    private void adjustTargetScale(DragTarget target, int deltaPercent) {
+        if (target == DragTarget.NONE || deltaPercent == 0) {
+            return;
+        }
+        int min = AutoAttackConfig.MIN_HUD_SCALE_PERCENT;
+        int max = AutoAttackConfig.MAX_HUD_SCALE_PERCENT;
+        switch (target) {
+            case HP_BAR_HUD -> this.config.hpBarScalePercent = Math.clamp(this.config.hpBarScalePercent + deltaPercent, min, max);
+            case BUFF_HUD -> this.config.buffHudScalePercent = Math.clamp(this.config.buffHudScalePercent + deltaPercent, min, max);
+            case SKILL_HUD -> this.config.skillHudScalePercent = Math.clamp(this.config.skillHudScalePercent + deltaPercent, min, max);
+            case NONE -> {
+            }
+        }
+        this.onSaveConfig.run();
     }
 
     private void adjustTargetZIndex(DragTarget target, int delta) {
@@ -88,31 +112,26 @@ public final class HudPositionEditorScreen extends Screen {
             graphics.fill(this.width / 2, 0, this.width / 2 + 1, this.height, 0x33FFFFFF);
             graphics.fill(0, this.height / 2, this.width, this.height / 2 + 1, 0x33FFFFFF);
         }
-        graphics.centeredText(this.font, Component.literal("Left Click & Drag: Move | Scroll / [Z-][Z+]: Z-Index | Right Click: Reset"), this.width / 2, 29, -2039584);
+        graphics.centeredText(this.font, Component.literal("Drag: Move | Scroll / [Size-][Size+]: Resize | [Z-][Z+]: Layer | Right Click: Reset"), this.width / 2, 29, -2039584);
         LocalPlayer player = this.minecraft != null ? this.minecraft.player : null;
-        AutoAttackHudOverlay.IconHitBox[] hoveredBuffHolder = new AutoAttackHudOverlay.IconHitBox[1];
-        List<EditorElementLayout> layouts = this.buildEditorLayouts(graphics, player, mouseX, mouseY, hoveredBuffHolder);
+        List<EditorElementLayout> layouts = this.buildEditorLayouts(graphics, player);
         List<EditorElementLayout> renderOrder = new ArrayList<>(layouts);
         renderOrder.sort(Comparator.comparingInt(EditorElementLayout::zIndex));
         for (EditorElementLayout elem : renderOrder) {
             graphics.nextStratum();
             boolean hovered = elem.grabArea().contains(mouseX, mouseY);
             boolean active = this.activeDrag == elem.target() || this.selectedTarget == elem.target();
-            this.drawDragFrame(graphics, elem.contentBounds(), elem.title(), elem.zIndex(), hovered || active, elem.accentColor());
+            this.drawDragFrame(graphics, elem.contentBounds(), elem.title(), elem.scalePercent(), elem.zIndex(), hovered || active, elem.accentColor());
             elem.renderContent().run();
-        }
-        if (hoveredBuffHolder[0] != null && this.activeDrag == DragTarget.NONE) {
-            graphics.nextStratum();
-            graphics.setComponentTooltipForNextFrame(this.font, AutoAttackHudOverlay.buildTooltipLines(hoveredBuffHolder[0].entry()), mouseX, mouseY);
         }
     }
 
-    private List<EditorElementLayout> buildEditorLayouts(GuiGraphicsExtractor graphics, LocalPlayer player, int mouseX, int mouseY, AutoAttackHudOverlay.IconHitBox[] hoveredBuffOut) {
+    private List<EditorElementLayout> buildEditorLayouts(GuiGraphicsExtractor graphics, LocalPlayer player) {
         List<EditorElementLayout> list = new ArrayList<>(3);
         AutoAttackHudOverlay.HudBounds hpBounds = this.hudOverlay.computeHpHudBounds(this.width, this.height);
         String hpTitle = "Healthbar";
-        AutoAttackHudOverlay.HudBounds hpGrab = this.computeInteractiveGrabBounds(hpBounds, hpTitle, this.config.hpBarZIndex);
-        list.add(new EditorElementLayout(DragTarget.HP_BAR_HUD, this.config.hpBarZIndex, hpBounds, hpGrab, hpTitle, -41346, () -> {
+        AutoAttackHudOverlay.HudBounds hpGrab = this.computeInteractiveGrabBounds(hpBounds, hpTitle, this.config.hpBarScalePercent, this.config.hpBarZIndex);
+        list.add(new EditorElementLayout(DragTarget.HP_BAR_HUD, this.config.hpBarScalePercent, this.config.hpBarZIndex, hpBounds, hpGrab, hpTitle, -41346, () -> {
             if (graphics != null) {
                 PlayerHpTracker.HpSnapshot hpSnap = this.hudOverlay.getEditorHpSnapshot(player);
                 this.hudOverlay.drawHpBarAt(graphics, this.font, hpSnap, hpBounds.x(), hpBounds.y());
@@ -123,15 +142,11 @@ public final class HudPositionEditorScreen extends Screen {
         List<AutoAttackHudOverlay.IconHitBox> buffBoxes = this.hudOverlay.layoutBuffIcons(player, buffEntries, this.width, this.height);
         AutoAttackHudOverlay.HudBounds buffBounds = this.computeCombinedBuffBounds(player, buffBoxes);
         String buffTitle = "Buff/Debuff";
-        AutoAttackHudOverlay.HudBounds buffGrab = this.computeInteractiveGrabBounds(buffBounds, buffTitle, this.config.buffHudZIndex);
-        list.add(new EditorElementLayout(DragTarget.BUFF_HUD, this.config.buffHudZIndex, buffBounds, buffGrab, buffTitle, -11141240, () -> {
+        AutoAttackHudOverlay.HudBounds buffGrab = this.computeInteractiveGrabBounds(buffBounds, buffTitle, this.config.buffHudScalePercent, this.config.buffHudZIndex);
+        list.add(new EditorElementLayout(DragTarget.BUFF_HUD, this.config.buffHudScalePercent, this.config.buffHudZIndex, buffBounds, buffGrab, buffTitle, -11141240, () -> {
             if (graphics != null) {
                 for (AutoAttackHudOverlay.IconHitBox box : buffBoxes) {
-                    boolean iconHover = this.activeDrag == DragTarget.NONE && box.contains(mouseX, mouseY);
-                    if (iconHover && hoveredBuffOut != null) {
-                        hoveredBuffOut[0] = box;
-                    }
-                    this.hudOverlay.drawBuffIconBox(graphics, box, iconHover);
+                    this.hudOverlay.drawBuffIconBox(graphics, box);
                 }
             }
         }));
@@ -139,8 +154,8 @@ public final class HudPositionEditorScreen extends Screen {
         List<WeaponSkillManager.HudSkillEntry> skillEntries = this.hudOverlay.getEditorSkillEntries(player);
         AutoAttackHudOverlay.HudBounds skillBounds = this.hudOverlay.computeSkillHudBounds(this.font, skillEntries, this.width, this.height);
         String skillTitle = "Cooldown Weapon";
-        AutoAttackHudOverlay.HudBounds skillGrab = this.computeInteractiveGrabBounds(skillBounds, skillTitle, this.config.skillHudZIndex);
-        list.add(new EditorElementLayout(DragTarget.SKILL_HUD, this.config.skillHudZIndex, skillBounds, skillGrab, skillTitle, -16718337, () -> {
+        AutoAttackHudOverlay.HudBounds skillGrab = this.computeInteractiveGrabBounds(skillBounds, skillTitle, this.config.skillHudScalePercent, this.config.skillHudZIndex);
+        list.add(new EditorElementLayout(DragTarget.SKILL_HUD, this.config.skillHudScalePercent, this.config.skillHudZIndex, skillBounds, skillGrab, skillTitle, -16718337, () -> {
             if (graphics != null) {
                 this.hudOverlay.drawSkillCardsAt(graphics, this.font, skillEntries, skillBounds.x(), skillBounds.y(), skillBounds.width());
             }
@@ -148,17 +163,17 @@ public final class HudPositionEditorScreen extends Screen {
         return list;
     }
 
-    private static String formatDragTag(String label, AutoAttackHudOverlay.HudBounds bounds, int zIndex) {
-        return label + " [Z:" + zIndex + " | " + bounds.x() + "," + bounds.y() + "]";
+    private static String formatDragTag(String label, AutoAttackHudOverlay.HudBounds bounds, int scalePercent, int zIndex) {
+        return label + " [" + scalePercent + "% | Z:" + zIndex + " | " + bounds.x() + "," + bounds.y() + "]";
     }
 
-    private AutoAttackHudOverlay.HudBounds computeInteractiveGrabBounds(AutoAttackHudOverlay.HudBounds bounds, String label, int zIndex) {
+    private AutoAttackHudOverlay.HudBounds computeInteractiveGrabBounds(AutoAttackHudOverlay.HudBounds bounds, String label, int scalePercent, int zIndex) {
         int pad = 4;
         int fx = bounds.x() - pad;
         int fy = bounds.y() - pad;
         int fw = bounds.width() + pad * 2;
         int fh = bounds.height() + pad * 2;
-        String tag = formatDragTag(label, bounds, zIndex);
+        String tag = formatDragTag(label, bounds, scalePercent, zIndex);
         int labelWidth = this.font.width(tag) + 6;
         int labelX = Math.clamp(fx, 2, Math.max(2, this.width - labelWidth - 2));
         int labelY = fy >= 14 ? fy - 11 : fy + fh + 2;
@@ -169,7 +184,7 @@ public final class HudPositionEditorScreen extends Screen {
         return new AutoAttackHudOverlay.HudBounds(minX, minY, maxX - minX, maxY - minY);
     }
 
-    private void drawDragFrame(GuiGraphicsExtractor graphics, AutoAttackHudOverlay.HudBounds bounds, String label, int zIndex, boolean highlighted, int accentColor) {
+    private void drawDragFrame(GuiGraphicsExtractor graphics, AutoAttackHudOverlay.HudBounds bounds, String label, int scalePercent, int zIndex, boolean highlighted, int accentColor) {
         int pad = 3;
         int fx = bounds.x() - pad;
         int fy = bounds.y() - pad;
@@ -177,7 +192,7 @@ public final class HudPositionEditorScreen extends Screen {
         int fh = bounds.height() + pad * 2;
         graphics.fill(fx, fy, fx + fw, fy + fh, highlighted ? 0x44FFFFFF : 0x22000000);
         graphics.outline(fx, fy, fw, fh, highlighted ? accentColor : -1426063361);
-        String tag = formatDragTag(label, bounds, zIndex);
+        String tag = formatDragTag(label, bounds, scalePercent, zIndex);
         int labelWidth = this.font.width(tag) + 6;
         int labelX = Math.clamp(fx, 2, Math.max(2, this.width - labelWidth - 2));
         int labelY = fy >= 14 ? fy - 11 : fy + fh + 2;
@@ -205,7 +220,7 @@ public final class HudPositionEditorScreen extends Screen {
 
     private EditorElementLayout pickTopmostElementAt(double mx, double my) {
         LocalPlayer player = this.minecraft != null ? this.minecraft.player : null;
-        List<EditorElementLayout> layouts = this.buildEditorLayouts(null, player, (int) mx, (int) my, null);
+        List<EditorElementLayout> layouts = this.buildEditorLayouts(null, player);
         layouts.sort(Comparator.comparingInt(EditorElementLayout::zIndex).reversed());
         for (EditorElementLayout elem : layouts) {
             if (elem.grabArea().contains(mx, my)) {
@@ -246,14 +261,17 @@ public final class HudPositionEditorScreen extends Screen {
                 case HP_BAR_HUD -> {
                     this.config.customHpHudPos = false;
                     this.config.hpBarZIndex = 1;
+                    this.config.hpBarScalePercent = 100;
                 }
                 case BUFF_HUD -> {
                     this.config.customBuffHudPos = false;
                     this.config.buffHudZIndex = 2;
+                    this.config.buffHudScalePercent = 100;
                 }
                 case SKILL_HUD -> {
                     this.config.customSkillHudPos = false;
                     this.config.skillHudZIndex = 3;
+                    this.config.skillHudScalePercent = 100;
                 }
                 case NONE -> {
                 }
@@ -271,7 +289,7 @@ public final class HudPositionEditorScreen extends Screen {
             DragTarget target = hovered != null ? hovered.target() : this.selectedTarget;
             if (target != DragTarget.NONE) {
                 this.selectedTarget = target;
-                this.adjustTargetZIndex(target, scrollY > 0.0 ? 1 : -1);
+                this.adjustTargetScale(target, scrollY > 0.0 ? 5 : -5);
                 return true;
             }
         }
@@ -325,11 +343,19 @@ public final class HudPositionEditorScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (this.selectedTarget != DragTarget.NONE) {
             int key = event.key();
-            if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_RBRACKET || key == InputConstants.KEY_EQUALS) {
+            if (key == InputConstants.KEY_EQUALS) {
+                this.adjustTargetScale(this.selectedTarget, 5);
+                return true;
+            }
+            if (key == InputConstants.KEY_MINUS) {
+                this.adjustTargetScale(this.selectedTarget, -5);
+                return true;
+            }
+            if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_RBRACKET) {
                 this.adjustTargetZIndex(this.selectedTarget, 1);
                 return true;
             }
-            if (key == InputConstants.KEY_PAGEDOWN || key == InputConstants.KEY_LBRACKET || key == InputConstants.KEY_MINUS) {
+            if (key == InputConstants.KEY_PAGEDOWN || key == InputConstants.KEY_LBRACKET) {
                 this.adjustTargetZIndex(this.selectedTarget, -1);
                 return true;
             }
@@ -386,6 +412,6 @@ public final class HudPositionEditorScreen extends Screen {
         SKILL_HUD
     }
 
-    private record EditorElementLayout(DragTarget target, int zIndex, AutoAttackHudOverlay.HudBounds contentBounds, AutoAttackHudOverlay.HudBounds grabArea, String title, int accentColor, Runnable renderContent) {
+    private record EditorElementLayout(DragTarget target, int scalePercent, int zIndex, AutoAttackHudOverlay.HudBounds contentBounds, AutoAttackHudOverlay.HudBounds grabArea, String title, int accentColor, Runnable renderContent) {
     }
 }

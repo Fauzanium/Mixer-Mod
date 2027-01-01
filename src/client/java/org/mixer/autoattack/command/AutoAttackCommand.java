@@ -83,7 +83,7 @@ public final class AutoAttackCommand {
                                     return 1;
                                 })))
                 .then(ClientCommands.literal("range")
-                        .then(ClientCommands.argument("blocks", DoubleArgumentType.doubleArg(1.0, 25.0))
+                        .then(ClientCommands.argument("blocks", DoubleArgumentType.doubleArg(AutoAttackConfig.MIN_DETECTION_RANGE, AutoAttackConfig.MAX_DETECTION_RANGE))
                                 .executes(ctx -> {
                                     double range = DoubleArgumentType.getDouble(ctx, "blocks");
                                     feature.getConfig().maxRange = range;
@@ -154,6 +154,34 @@ public final class AutoAttackCommand {
                                             feature.getConfig().skillHudZIndex = z;
                                             feature.saveConfigAndFlush();
                                             sendStatusMessage(ctx.getSource(), "Weapon Cooldown Z-Index set to " + z + ".", ChatFormatting.GREEN);
+                                            return 1;
+                                        }))))
+                .then(ClientCommands.literal("scale")
+                        .then(ClientCommands.literal("healthbar")
+                                .then(ClientCommands.argument("percent", IntegerArgumentType.integer(AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT))
+                                        .executes(ctx -> {
+                                            int pct = IntegerArgumentType.getInteger(ctx, "percent");
+                                            feature.getConfig().hpBarScalePercent = pct;
+                                            feature.saveConfigAndFlush();
+                                            sendStatusMessage(ctx.getSource(), "Healthbar size set to " + pct + "%.", ChatFormatting.GREEN);
+                                            return 1;
+                                        })))
+                        .then(ClientCommands.literal("buff")
+                                .then(ClientCommands.argument("percent", IntegerArgumentType.integer(AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT))
+                                        .executes(ctx -> {
+                                            int pct = IntegerArgumentType.getInteger(ctx, "percent");
+                                            feature.getConfig().buffHudScalePercent = pct;
+                                            feature.saveConfigAndFlush();
+                                            sendStatusMessage(ctx.getSource(), "Buff/Debuff Icons size set to " + pct + "%.", ChatFormatting.GREEN);
+                                            return 1;
+                                        })))
+                        .then(ClientCommands.literal("weapon")
+                                .then(ClientCommands.argument("percent", IntegerArgumentType.integer(AutoAttackConfig.MIN_HUD_SCALE_PERCENT, AutoAttackConfig.MAX_HUD_SCALE_PERCENT))
+                                        .executes(ctx -> {
+                                            int pct = IntegerArgumentType.getInteger(ctx, "percent");
+                                            feature.getConfig().skillHudScalePercent = pct;
+                                            feature.saveConfigAndFlush();
+                                            sendStatusMessage(ctx.getSource(), "Weapon Cooldown size set to " + pct + "%.", ChatFormatting.GREEN);
                                             return 1;
                                         }))));
     }

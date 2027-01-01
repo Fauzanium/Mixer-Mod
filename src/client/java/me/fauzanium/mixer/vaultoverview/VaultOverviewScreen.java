@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -325,6 +326,16 @@ public final class VaultOverviewScreen extends Screen {
             }
         }
         return hovered;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if ((searchBox == null || !searchBox.isFocused())
+                && Minecraft.getInstance().options.keyInventory.matches(event)) {
+            this.onClose();
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     @Override
