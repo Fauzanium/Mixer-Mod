@@ -83,7 +83,7 @@ public final class AutoAttackCommand {
                                     return 1;
                                 })))
                 .then(ClientCommands.literal("range")
-                        .then(ClientCommands.argument("blocks", DoubleArgumentType.doubleArg(1.0, 25.0))
+                        .then(ClientCommands.argument("blocks", DoubleArgumentType.doubleArg(AutoAttackConfig.MIN_DETECTION_RANGE, AutoAttackConfig.MAX_DETECTION_RANGE))
                                 .executes(ctx -> {
                                     double range = DoubleArgumentType.getDouble(ctx, "blocks");
                                     feature.getConfig().maxRange = range;

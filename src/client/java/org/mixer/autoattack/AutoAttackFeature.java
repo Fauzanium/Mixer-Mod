@@ -216,8 +216,8 @@ public final class AutoAttackFeature implements Feature {
                         Component.translatable("mixer.config.auto_attack.max_range"),
                         this.config.maxRange)
                 .setDefaultValue(17.0)
-                .setMin(1.0)
-                .setMax(25.0)
+                .setMin(AutoAttackConfig.MIN_DETECTION_RANGE)
+                .setMax(AutoAttackConfig.MAX_DETECTION_RANGE)
                 .setSaveConsumer(val -> {
                     this.config.maxRange = val;
                     this.saveConfigSection();
@@ -497,7 +497,7 @@ public final class AutoAttackFeature implements Feature {
         }
         INSTANCE.skillManager.onRightClick(client.player);
         if (client.level != null && INSTANCE.skillManager.hasAnyAttackSkillEquipped(client.player)) {
-            INSTANCE.registerAimRayCandidates(client, client.player, 32.0, 0.8, 1500L);
+            INSTANCE.registerAimRayCandidates(client, client.player, Math.max(INSTANCE.config.maxRange, 32.0), 0.8, 1500L);
         }
     }
 
@@ -542,7 +542,7 @@ public final class AutoAttackFeature implements Feature {
         if (player == null || client.level == null || !INSTANCE.skillManager.hasAnyAttackSkillEquipped(player)) {
             return;
         }
-        INSTANCE.registerAimRayCandidates(client, player, 48.0, 1.25, 2400L);
+        INSTANCE.registerAimRayCandidates(client, player, Math.max(INSTANCE.config.maxRange, 48.0), 1.25, 2400L);
     }
 
     public static void onServerDamageEvent(ClientboundDamageEventPacket packet) {
