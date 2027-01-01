@@ -16,6 +16,8 @@ import java.nio.file.Path;
  * Settings for Auto-Attack, stored under {@code "auto_attack"} in {@code config/mixer.json}.
  */
 public final class AutoAttackConfig {
+    public static final double MIN_DETECTION_RANGE = 1.0;
+    public static final double MAX_DETECTION_RANGE = 65.0;
     public static final int MIN_HUD_SCALE_PERCENT = 50;
     public static final int MAX_HUD_SCALE_PERCENT = 200;
 
@@ -67,10 +69,10 @@ public final class AutoAttackConfig {
         } else if (intervalTicks > 40) {
             intervalTicks = 40;
         }
-        if (Double.isNaN(maxRange) || maxRange < 1.0) {
-            maxRange = 1.0;
-        } else if (maxRange > 25.0) {
-            maxRange = 25.0;
+        if (Double.isNaN(maxRange) || maxRange < MIN_DETECTION_RANGE) {
+            maxRange = MIN_DETECTION_RANGE;
+        } else if (maxRange > MAX_DETECTION_RANGE) {
+            maxRange = MAX_DETECTION_RANGE;
         }
         maxRange = Math.round(maxRange * 2.0) / 2.0;
 

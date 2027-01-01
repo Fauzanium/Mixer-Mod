@@ -275,7 +275,7 @@ public final class WeaponSkillManager {
             Matcher matcher = WEAPON_RANGE_PATTERN.matcher(clean);
             if (matcher.matches()) {
                 double parsed = safeParseDouble(matcher.group(1), -1.0);
-                if (parsed > 0.0 && parsed <= 64.0) {
+                if (parsed > 0.0 && parsed <= AutoAttackConfig.MAX_DETECTION_RANGE) {
                     return Math.max(fallbackRange, parsed);
                 }
             }
