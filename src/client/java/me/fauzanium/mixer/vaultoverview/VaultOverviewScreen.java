@@ -330,7 +330,8 @@ public final class VaultOverviewScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (Minecraft.getInstance().options.keyInventory.matches(event)) {
+        if ((searchBox == null || !searchBox.isFocused())
+                && Minecraft.getInstance().options.keyInventory.matches(event)) {
             this.onClose();
             return true;
         }
